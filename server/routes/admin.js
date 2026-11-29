@@ -37,7 +37,7 @@ const router = express.Router();
 
 router.use(auth, adminOnly);
 
-const ALLOWED_ROLES = ['user', 'moderator', 'content_manager', 'admin'];
+const ALLOWED_ROLES = ['user', 'admin'];
 
 const parsePaging = (query) => {
   const isAll =

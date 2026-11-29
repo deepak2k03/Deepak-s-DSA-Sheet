@@ -1,12 +1,13 @@
 import React from 'react';
 import { SearchBox, FilterChip, PaginationBar } from './AdminUIPrimitives';
+import { getStoredUser } from '../../utils/auth';
 
 export interface AdminUser {
   id: string;
   username: string;
   email: string;
   solvedProblems: string[];
-  role: 'user' | 'moderator' | 'content_manager' | 'admin';
+  role: 'user' | 'admin';
   isActive: boolean;
   createdAt?: string;
 }
@@ -34,7 +35,7 @@ interface AdminUsersTabProps {
   setUsersPagination: React.Dispatch<React.SetStateAction<PaginationData>>;
   updateUserAccess: (
     user: AdminUser,
-    nextRole: 'user' | 'moderator' | 'content_manager' | 'admin',
+    nextRole: 'user' | 'admin',
     nextActive: boolean
   ) => void;
 }
@@ -54,6 +55,8 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
   setUsersPagination,
   updateUserAccess,
 }) => {
+  const currentUser = getStoredUser();
+
   return (
     <section className="surface rounded-3xl p-6">
       <div className="mb-5 flex flex-col gap-3">
@@ -90,24 +93,6 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
               setUsersPagination((p) => ({ ...p, page: 1 }));
             }}
             color="blue"
-          />
-          <FilterChip
-            label="Moderator"
-            active={userRoleFilter === 'moderator'}
-            onClick={() => {
-              setUserRoleFilter('moderator');
-              setUsersPagination((p) => ({ ...p, page: 1 }));
-            }}
-            color="amber"
-          />
-          <FilterChip
-            label="Content"
-            active={userRoleFilter === 'content_manager'}
-            onClick={() => {
-              setUserRoleFilter('content_manager');
-              setUsersPagination((p) => ({ ...p, page: 1 }));
-            }}
-            color="emerald"
           />
           <FilterChip
             label="User"
@@ -147,89 +132,87 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
         </div>
       </div>
       <div className="space-y-3">
-        {filteredUsers.map((user) => (
-          <div
-            key={user.id}
-            className="flex flex-col gap-4 rounded-2xl border border-slate-200/80 p-4 dark:border-white/10 md:flex-row md:items-center md:justify-between"
-          >
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="font-semibold text-slate-900 dark:text-white">{user.username}</h3>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${
-                    user.role === 'admin'
-                      ? 'bg-[#dceee9] text-teal-800 dark:bg-teal-400/10 dark:text-teal-300'
-                      : 'bg-slate-100 text-slate-600 dark:bg-white/5 dark:text-slate-300'
-                  }`}
-                >
-                  {user.role}
-                </span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${
-                    user.isActive
-                      ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-200'
-                      : 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-200'
-                  }`}
-                >
-                  {user.isActive ? 'Active' : 'Disabled'}
-                </span>
+        {filteredUsers.map((user) => {
+          const isSelf = Boolean(
+            currentUser &&
+              ((currentUser.id && currentUser.id === user.id) ||
+                (currentUser.email && currentUser.email.toLowerCase() === user.email.toLowerCase()))
+          );
+          return (
+            <div
+              key={user.id}
+              className="flex flex-col gap-4 rounded-2xl border border-slate-200/80 p-4 dark:border-white/10 md:flex-row md:items-center md:justify-between"
+            >
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-semibold text-slate-900 dark:text-white">{user.username}</h3>
+                  {isSelf && (
+                    <span className="rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+                      You
+                    </span>
+                  )}
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${
+                      user.role === 'admin'
+                        ? 'bg-[#dceee9] text-teal-800 dark:bg-teal-400/10 dark:text-teal-300'
+                        : 'bg-slate-100 text-slate-600 dark:bg-white/5 dark:text-slate-300'
+                    }`}
+                  >
+                    {user.role}
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${
+                      user.isActive
+                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-200'
+                        : 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-200'
+                    }`}
+                  >
+                    {user.isActive ? 'Active' : 'Disabled'}
+                  </span>
+                </div>
+                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{user.email}</p>
+                <p className="mt-2 text-xs font-medium uppercase tracking-wide text-slate-400">
+                  Solved {user.solvedProblems?.length || 0} problems
+                </p>
               </div>
-              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{user.email}</p>
-              <p className="mt-2 text-xs font-medium uppercase tracking-wide text-slate-400">
-                Solved {user.solvedProblems?.length || 0} problems
-              </p>
+              <div className="flex flex-wrap gap-2">
+                {user.role !== 'admin' && (
+                  <button
+                    type="button"
+                    onClick={() => updateUserAccess(user, 'admin', user.isActive)}
+                    className="rounded-xl border border-slate-200/80 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5"
+                  >
+                    Make Admin
+                  </button>
+                )}
+                {user.role !== 'user' && (
+                  <button
+                    type="button"
+                    disabled={isSelf}
+                    title={isSelf ? 'Cannot demote your own admin account' : undefined}
+                    onClick={() => updateUserAccess(user, 'user', user.isActive)}
+                    className="rounded-xl border border-slate-200/80 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5"
+                  >
+                    Make User
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={isSelf}
+                  title={isSelf ? 'Cannot disable your own admin account' : undefined}
+                  onClick={() => updateUserAccess(user, user.role, !user.isActive)}
+                  className={`rounded-xl border px-3 py-2 text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed ${
+                    user.isActive
+                      ? 'border-rose-200 text-rose-600 hover:bg-rose-50 dark:border-rose-900/40 dark:text-rose-300 dark:hover:bg-rose-900/20'
+                      : 'border-emerald-200 text-emerald-600 hover:bg-emerald-50 dark:border-emerald-900/40 dark:text-emerald-300 dark:hover:bg-emerald-900/20'
+                  }`}
+                >
+                  {user.isActive ? 'Disable Account' : 'Enable Account'}
+                </button>
+              </div>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {user.role !== 'admin' && (
-                <button
-                  type="button"
-                  onClick={() => updateUserAccess(user, 'admin', user.isActive)}
-                  className="rounded-xl border border-slate-200/80 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5"
-                >
-                  Make Admin
-                </button>
-              )}
-              {user.role !== 'moderator' && (
-                <button
-                  type="button"
-                  onClick={() => updateUserAccess(user, 'moderator', user.isActive)}
-                  className="rounded-xl border border-slate-200/80 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5"
-                >
-                  Make Moderator
-                </button>
-              )}
-              {user.role !== 'content_manager' && (
-                <button
-                  type="button"
-                  onClick={() => updateUserAccess(user, 'content_manager', user.isActive)}
-                  className="rounded-xl border border-slate-200/80 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5"
-                >
-                  Make Content
-                </button>
-              )}
-              {user.role !== 'user' && (
-                <button
-                  type="button"
-                  onClick={() => updateUserAccess(user, 'user', user.isActive)}
-                  className="rounded-xl border border-slate-200/80 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5"
-                >
-                  Make User
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => updateUserAccess(user, user.role, !user.isActive)}
-                className={`rounded-xl border px-3 py-2 text-sm font-semibold ${
-                  user.isActive
-                    ? 'border-rose-200 text-rose-600 hover:bg-rose-50 dark:border-rose-900/40 dark:text-rose-300 dark:hover:bg-rose-900/20'
-                    : 'border-emerald-200 text-emerald-600 hover:bg-emerald-50 dark:border-emerald-900/40 dark:text-emerald-300 dark:hover:bg-emerald-900/20'
-                }`}
-              >
-                {user.isActive ? 'Disable Account' : 'Enable Account'}
-              </button>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
       <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">

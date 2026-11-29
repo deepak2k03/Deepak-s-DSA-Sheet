@@ -126,7 +126,7 @@ graph TD
 
 - **Authentication Headers**: The backend accepts JWT tokens from either `x-auth-token` or `Authorization: Bearer <token>`. Always verify authentication using [`server/middleware/auth.js`](file:///c:/Users/sman5/OneDrive/Desktop/DSA%20Sheet/server/middleware/auth.js).
 - **Role-Based Access Control**:
-  - Roles: `'user'`, `'moderator'`, `'content_manager'`, `'admin'`.
+  - Roles: `'user'`, `'admin'`.
   - Administrative routes under `/api/admin` must enforce both `auth` and `adminOnly` middlewares.
 - **Password & Token Security**:
   - Store passwords hashed with `bcryptjs` (salt rounds: 10).

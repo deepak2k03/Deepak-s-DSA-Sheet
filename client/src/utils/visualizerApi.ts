@@ -41,8 +41,10 @@ export async function fetchPublicVisualizers(
     const res = await fetch(apiUrl(`/api/visualizers?${params.toString()}`));
     if (!res.ok) throw new Error('Failed to fetch from API');
     const data = await res.json();
-    if (Array.isArray(data) && data.length > 0) {
-      return data;
+    if (Array.isArray(data)) {
+      if (data.length > 0 || category || search || (type && type !== 'all')) {
+        return data;
+      }
     }
     return visualizerAlgorithms;
   } catch (error) {

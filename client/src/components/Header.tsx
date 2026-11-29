@@ -153,7 +153,7 @@ const Header: React.FC = () => {
             <NavLink
               to="/visualizers"
               icon={<PlayCircle size={16} />}
-              text="Visualizer"
+              text="Visualizers"
               active={location.pathname.startsWith('/visualizer')}
             />
             <NavLink
@@ -358,7 +358,7 @@ const Header: React.FC = () => {
               <MobileNavLink
                 to="/visualizers"
                 icon={<PlayCircle size={18} />}
-                text="Visualizer"
+                text="Visualizers"
                 active={location.pathname.startsWith('/visualizer')}
                 onClick={() => setIsMobileMenuOpen(false)}
               />

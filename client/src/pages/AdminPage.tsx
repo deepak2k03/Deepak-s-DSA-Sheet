@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   Boxes,
@@ -21,6 +22,7 @@ import {
   type TopicDefinition,
 } from '../data/topics';
 import {
+  DATA_STRUCTURE_FAMILIES,
   VISUALIZER_CATEGORIES,
   type VisualizerAlgorithm,
   type VisualizerType,
@@ -104,8 +106,22 @@ const defaultLeaderboardConfig: LeaderboardConfigState = {
   cacheDurationSeconds: 30,
 };
 
+const VALID_ADMIN_TABS: AdminTab[] = ['overview', 'topics', 'problems', 'visualizers', 'users', 'potd', 'leaderboard', 'audit'];
+
 const AdminPage: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<AdminTab>('overview');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTab = searchParams.get('tab') as AdminTab;
+  const [activeTab, setActiveTab] = useState<AdminTab>(
+    VALID_ADMIN_TABS.includes(initialTab) ? initialTab : 'overview'
+  );
+  const [confirmDialog, setConfirmDialog] = useState<{
+    isOpen: boolean;
+    title: string;
+    message: string;
+    confirmLabel: string;
+    onConfirm: () => Promise<void> | void;
+  } | null>(null);
+  const didMountRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -450,7 +466,7 @@ const AdminPage: React.FC = () => {
       // Fetch dynamic categories
       try {
         const catRes = await getJson('/api/visualizers/categories');
-        setCategories(catRes.categories || []);
+        setCategories(Array.isArray(catRes) ? catRes : (catRes?.categories || []));
       } catch {
         // Fallback
       }
@@ -512,6 +528,34 @@ const AdminPage: React.FC = () => {
     loadAdminData();
     refreshR2Status();
   }, []);
+
+  // Sync active tab to URL ?tab=...
+  useEffect(() => {
+    const next = new URLSearchParams(searchParams);
+    if (activeTab === 'overview') next.delete('tab');
+    else next.set('tab', activeTab);
+    setSearchParams(next, { replace: true });
+  }, [activeTab, searchParams, setSearchParams]);
+
+  // Refetch paginated / searched Users, Audit Logs, and Topics when controls change
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    const timer = setTimeout(() => {
+      loadAdminData(true);
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [
+    usersPagination.page,
+    userSearch,
+    userRoleFilter,
+    userStatusFilter,
+    auditPagination.page,
+    auditSearch,
+    topicsPagination.page,
+  ]);
 
   // Filtered in-memory derivations
   const filteredTopics = useMemo(() => {
@@ -580,7 +624,7 @@ const AdminPage: React.FC = () => {
     }
     if (visualizerPillarFilter === 'data-structure') {
       const dynamicFamilies = categories.filter((c) => c.pillar === 'data-structure').map((c) => c.name);
-      const builtInFamilies = ['Linear', 'Trees & Hierarchical', 'Hash & Key-Value', 'Graphs & Networks'];
+      const builtInFamilies = DATA_STRUCTURE_FAMILIES.filter((f) => f !== 'All');
       return Array.from(new Set([...builtInFamilies, ...dynamicFamilies]));
     }
     if (visualizerPillarFilter === 'problem') {
@@ -693,11 +737,13 @@ const AdminPage: React.FC = () => {
   }, [users, userRoleFilter, userStatusFilter, userSearch]);
 
   const potdProblemOptions = useMemo(() => {
-    return problems.map((p) => ({
-      value: String(p.id),
-      label: `#${p.problemNumber || p.id} ${p.title} (${p.difficulty}) - ${p.topic}`,
-      hint: p.topic,
-    }));
+    return problems
+      .filter((p) => !p.isDeleted)
+      .map((p) => ({
+        value: String(p.id),
+        label: `#${p.problemNumber || p.id} ${p.title} (${p.difficulty}) - ${p.topic}`,
+        hint: p.topic,
+      }));
   }, [problems]);
 
   const selectedPotdProblem = useMemo(() => {
@@ -732,22 +778,28 @@ const AdminPage: React.FC = () => {
     }
   };
 
-  const deleteTopic = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this topic? Associated problems will remain intact.')) return;
-    const token = getStoredToken();
-    if (!token) return;
-
-    try {
-      const res = await fetch(apiUrl(`/api/admin/topics/${id}`), {
-        method: 'DELETE',
-        headers: getAuthHeaders(),
-      });
-      if (!res.ok) throw new Error(await res.text());
-      withNotice('Topic archived/deleted.');
-      loadAdminData(true);
-    } catch (err: any) {
-      setError(err.message || 'Failed to delete topic.');
-    }
+  const deleteTopic = (id: string) => {
+    setConfirmDialog({
+      isOpen: true,
+      title: 'Archive Topic',
+      message: 'Are you sure you want to archive this topic? Associated problems will remain intact.',
+      confirmLabel: 'Archive Topic',
+      onConfirm: async () => {
+        const token = getStoredToken();
+        if (!token) return;
+        try {
+          const res = await fetch(apiUrl(`/api/admin/topics/${id}`), {
+            method: 'DELETE',
+            headers: getAuthHeaders(),
+          });
+          if (!res.ok) throw new Error(await res.text());
+          withNotice('Topic archived/deleted.');
+          loadAdminData(true);
+        } catch (err: any) {
+          setError(err.message || 'Failed to delete topic.');
+        }
+      },
+    });
   };
 
   const restoreTopic = async (id: string) => {
@@ -835,22 +887,28 @@ const AdminPage: React.FC = () => {
     }
   };
 
-  const deleteProblem = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this problem?')) return;
-    const token = getStoredToken();
-    if (!token) return;
-
-    try {
-      const res = await fetch(apiUrl(`/api/admin/problems/${id}`), {
-        method: 'DELETE',
-        headers: getAuthHeaders(),
-      });
-      if (!res.ok) throw new Error(await res.text());
-      withNotice('Problem archived/deleted.');
-      loadAdminData(true);
-    } catch (err: any) {
-      setError(err.message || 'Failed to delete problem.');
-    }
+  const deleteProblem = (id: string) => {
+    setConfirmDialog({
+      isOpen: true,
+      title: 'Archive Problem',
+      message: 'Are you sure you want to archive this problem?',
+      confirmLabel: 'Archive Problem',
+      onConfirm: async () => {
+        const token = getStoredToken();
+        if (!token) return;
+        try {
+          const res = await fetch(apiUrl(`/api/admin/problems/${id}`), {
+            method: 'DELETE',
+            headers: getAuthHeaders(),
+          });
+          if (!res.ok) throw new Error(await res.text());
+          withNotice('Problem archived/deleted.');
+          loadAdminData(true);
+        } catch (err: any) {
+          setError(err.message || 'Failed to delete problem.');
+        }
+      },
+    });
   };
 
   const restoreProblem = async (id: string) => {
@@ -978,7 +1036,7 @@ const AdminPage: React.FC = () => {
   // User access
   const updateUserAccess = async (
     user: any,
-    nextRole: 'user' | 'moderator' | 'content_manager' | 'admin',
+    nextRole: 'user' | 'admin',
     nextActive: boolean
   ) => {
     const token = getStoredToken();
@@ -1102,22 +1160,28 @@ const AdminPage: React.FC = () => {
     }
   };
 
-  const deleteVisualizer = async (id: string) => {
-    if (!confirm('Are you sure you want to permanently delete this visualizer?')) return;
-    const token = getStoredToken();
-    if (!token) return;
-
-    try {
-      const res = await fetch(apiUrl(`/api/admin/visualizers/${id}`), {
-        method: 'DELETE',
-        headers: getAuthHeaders(),
-      });
-      if (!res.ok) throw new Error(await res.text());
-      withNotice('Visualizer deleted.');
-      loadAdminData(true);
-    } catch (err: any) {
-      setError(err.message || 'Failed to delete visualizer.');
-    }
+  const deleteVisualizer = (id: string) => {
+    setConfirmDialog({
+      isOpen: true,
+      title: 'Delete Visualizer',
+      message: 'Are you sure you want to permanently delete this visualizer?',
+      confirmLabel: 'Delete Visualizer',
+      onConfirm: async () => {
+        const token = getStoredToken();
+        if (!token) return;
+        try {
+          const res = await fetch(apiUrl(`/api/admin/visualizers/${id}`), {
+            method: 'DELETE',
+            headers: getAuthHeaders(),
+          });
+          if (!res.ok) throw new Error(await res.text());
+          withNotice('Visualizer deleted.');
+          loadAdminData(true);
+        } catch (err: any) {
+          setError(err.message || 'Failed to delete visualizer.');
+        }
+      },
+    });
   };
 
   const openCodeModal = async (vis: VisualizerAlgorithm) => {
@@ -1217,15 +1281,22 @@ const AdminPage: React.FC = () => {
     }
   };
 
-  const handleDeleteCategoryInManager = async (id: string, name: string) => {
-    if (!confirm(`Are you sure you want to delete category "${name}"?`)) return;
-    try {
-      await deleteAdminVisualizerCategory(id);
-      setCategories((prev) => prev.filter((c) => c.id !== id));
-      withNotice(`Category "${name}" removed.`);
-    } catch (err: any) {
-      setError(err.message || 'Failed to delete category.');
-    }
+  const handleDeleteCategoryInManager = (id: string, name: string) => {
+    setConfirmDialog({
+      isOpen: true,
+      title: 'Delete Category',
+      message: `Are you sure you want to delete category "${name}"?`,
+      confirmLabel: 'Delete Category',
+      onConfirm: async () => {
+        try {
+          await deleteAdminVisualizerCategory(id);
+          setCategories((prev) => prev.filter((c) => c.id !== id));
+          withNotice(`Category "${name}" removed.`);
+        } catch (err: any) {
+          setError(err.message || 'Failed to delete category.');
+        }
+      },
+    });
   };
 
   // Cross-component shortcuts
@@ -1267,7 +1338,7 @@ const AdminPage: React.FC = () => {
   ];
 
   return (
-    <div className="relative min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] transition-colors">
+    <div className="relative min-h-screen bg-[var(--bg-base)] text-[var(--text-primary)] transition-colors">
       <AnimatedBackground />
 
       <main className="relative z-10 mx-auto max-w-[1720px] px-4 py-8 sm:px-6 lg:px-8">
@@ -1632,6 +1703,35 @@ const AdminPage: React.FC = () => {
           categories={categories}
           visualizers={visualizers}
         />
+
+        {confirmDialog?.isOpen && (
+          <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+            <div className="w-full max-w-md rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-6 shadow-2xl">
+              <h3 className="text-lg font-bold text-[var(--text-primary)]">{confirmDialog.title}</h3>
+              <p className="mt-2 text-sm text-[var(--text-secondary)]">{confirmDialog.message}</p>
+              <div className="mt-6 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDialog(null)}
+                  className="rounded-xl border border-[var(--border-default)] px-4 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const action = confirmDialog.onConfirm;
+                    setConfirmDialog(null);
+                    await action();
+                  }}
+                  className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700"
+                >
+                  {confirmDialog.confirmLabel}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </main>
 
       <Footer />

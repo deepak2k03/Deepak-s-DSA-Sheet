@@ -77,7 +77,7 @@ const verifyAdminAccess = async (req) => {
       }
     }
 
-    return ['admin', 'moderator', 'content_manager'].includes(user.role);
+    return user.role === 'admin';
   } catch (err) {
     return false;
   }

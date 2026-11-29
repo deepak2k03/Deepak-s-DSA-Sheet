@@ -60,7 +60,7 @@ All endpoints are prefixed with `/api`. Protected routes require an `Authorizati
 
 ## 5. Admin Control Center (`/api/admin`)
 
-*All admin endpoints require an authenticated user with `role: "admin"` or `role: "superadmin"`.*
+*All admin endpoints require an authenticated user with `role: "admin"`.*
 
 ### 5.1 Platform Overview & Auditing
 - `GET /api/admin/overview`: Aggregate counts of users, topics, problems, visualizers, and submission metrics.
@@ -95,7 +95,7 @@ All endpoints are prefixed with `/api`. Protected routes require an `Authorizati
 
 ### 5.5 User & Access Management
 - `GET /api/admin/users`: Search and list registered users with pagination, role filters, and lockout states.
-- `PATCH /api/admin/users/:userId`: Update user role (`user`, `admin`, `superadmin`) or unlock locked account.
+- `PATCH /api/admin/users/:userId`: Update user role (`user`, `admin`) or unlock locked account.
 
 ### 5.6 POTD & Leaderboard Settings
 - `POST /api/admin/potd`: Schedule or assign Problem of the Day for a given date.

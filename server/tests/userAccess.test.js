@@ -16,7 +16,7 @@ describe('userAccess utility', () => {
   describe('getRoleForEmail', () => {
     test('returns fallbackRole if email is empty or null', () => {
       assert.equal(getRoleForEmail('', 'user'), 'user');
-      assert.equal(getRoleForEmail(null, 'moderator'), 'moderator');
+      assert.equal(getRoleForEmail(null, 'admin'), 'admin');
     });
 
     test('returns "admin" if email is in ADMIN_EMAILS list (case-insensitive)', () => {
@@ -27,7 +27,7 @@ describe('userAccess utility', () => {
 
     test('returns fallback role if email is not an admin', () => {
       assert.equal(getRoleForEmail('regular@example.com', 'user'), 'user');
-      assert.equal(getRoleForEmail('other@example.com', 'content_manager'), 'content_manager');
+      assert.equal(getRoleForEmail('other@example.com', 'admin'), 'admin');
     });
   });
 

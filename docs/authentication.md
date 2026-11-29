@@ -53,8 +53,6 @@ The platform defines the following user roles in `models/User.js`:
 | Role | Permissions |
 | :--- | :--- |
 | `user` | Standard student access: browse topics, view visualizers, mark problems solved, add personal notes, view leaderboard, access POTD. |
-| `moderator` | Standard user permissions plus community comment and report moderation. |
-| `content_manager` | Can draft and update problem descriptions, curate hints, and review visualizers. |
 | `admin` | Full administrative control: manage problems, topics, visualizer deployments, view audit logs, adjust leaderboard settings, and manage user roles. |
 
 ### Middleware Verification

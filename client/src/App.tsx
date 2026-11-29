@@ -1,5 +1,5 @@
 import React, { lazy, Suspense } from "react";
-import { Routes, Route, useLocation, Navigate } from "react-router-dom";
+import { Routes, Route, useLocation, Navigate, Link } from "react-router-dom";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import ErrorBoundary from "./components/ErrorBoundary";
 import HomePage from "./components/HomePage";
@@ -66,6 +66,30 @@ function App() {
                 <Route path="/visualizer" element={<Navigate to="/visualizers" replace />} />
                 <Route path="/support" element={<SupportCreatorPage />} />
                 <Route path="/admin" element={<AdminRoute><AdminPage /></AdminRoute>} />
+                <Route
+                  path="*"
+                  element={
+                    <div className="flex min-h-[calc(100vh-4.5rem)] flex-col items-center justify-center px-4 text-center">
+                      <p className="font-mono text-xs font-bold uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
+                        404
+                      </p>
+                      <h1 className="mt-2 text-2xl sm:text-3xl font-extrabold text-[var(--text-primary)]">
+                        Page not found
+                      </h1>
+                      <p className="mt-2 max-w-md text-sm text-[var(--text-secondary)]">
+                        The page you&apos;re looking for doesn&apos;t exist or has been moved.
+                      </p>
+                      <div className="mt-6 flex items-center gap-3">
+                        <Link to="/" className="button-primary text-xs font-semibold !py-2 !px-4">
+                          Go Home
+                        </Link>
+                        <Link to="/topics" className="button-secondary text-xs font-semibold !py-2 !px-4">
+                          Browse Topics
+                        </Link>
+                      </div>
+                    </div>
+                  }
+                />
               </Routes>
             </Suspense>
           </div>

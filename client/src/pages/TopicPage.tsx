@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, ArrowLeft, CheckCircle2, Code2, ExternalLink, Filter, Globe, Lock, Youtube, Star, FileText, X } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CheckCircle2, Code2, ExternalLink, Filter, Globe, Lock, Youtube, Star, FileText, X, Search } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { Link, useParams } from 'react-router-dom';
 import AnimatedBackground from '../components/AnimatedBackground';
@@ -44,6 +44,8 @@ const TopicPage: React.FC = () => {
   const [syncMessage, setSyncMessage] = useState('');
   const [authenticated, setAuthenticated] = useState(false);
   const [filter, setFilter] = useState<'All' | 'Easy' | 'Medium' | 'Hard'>('All');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'unsolved' | 'revision'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const topic = catalog.find(item => item.slug === normalizedSlug);
 
   useEffect(() => {
@@ -165,14 +167,22 @@ const TopicPage: React.FC = () => {
     return { Total: count(), Easy: count('Easy'), Medium: count('Medium'), Hard: count('Hard') };
   }, [problems, solved]);
   
-  const visible = problems.filter(item => filter === 'All' || item.difficulty === filter);
+  const visible = problems.filter(item => {
+    if (filter !== 'All' && item.difficulty !== filter) return false;
+    if (statusFilter === 'unsolved' && solved.includes(String(item.id))) return false;
+    if (statusFilter === 'revision' && !revisions.includes(String(item.id))) return false;
+    if (searchQuery.trim() && !item.title.toLowerCase().includes(searchQuery.trim().toLowerCase())) {
+      return false;
+    }
+    return true;
+  });
 
   return (
     <div className="page-shell">
       <AnimatedBackground />
       
       {/* Topic Header & Progress Cards */}
-      <header className="sticky top-[64px] z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-base)]/85 backdrop-blur-md">
+      <header className="sticky top-[64px] sm:top-[68px] z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-base)]/85 backdrop-blur-md">
         <div className="page-wrap py-3.5 sm:py-4">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 lg:gap-6">
             {/* Left: Back button + Title ("Learning track") */}
@@ -230,9 +240,14 @@ const TopicPage: React.FC = () => {
         )}
         
         {!loading && !authenticated && !error && (
-          <div className="mb-6 flex items-center gap-3 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-4 text-sm text-[var(--text-primary)] shadow-[var(--shadow-sm)]">
-            <Lock size={18} className="text-[var(--text-muted)]" />
-            <p><strong>Track your progress.</strong> {syncMessage || 'Log in to save completed problems permanently.'}</p>
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-4 text-sm text-[var(--text-primary)] shadow-[var(--shadow-sm)]">
+            <div className="flex items-center gap-3">
+              <Lock size={18} className="text-[var(--text-muted)] shrink-0" />
+              <p><strong>Track your progress.</strong> {syncMessage || 'Log in to save completed problems permanently.'}</p>
+            </div>
+            <Link to="/login" className="button-primary !py-1.5 !px-3.5 text-xs font-semibold shrink-0">
+              Log in
+            </Link>
           </div>
         )}
         
@@ -244,24 +259,124 @@ const TopicPage: React.FC = () => {
         
         {!loading && !error && (
           <section className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-sm)] overflow-hidden">
-            <div className="flex items-center gap-2 overflow-x-auto border-b border-[var(--border-subtle)] p-3">
-              <Filter size={16} className="ml-2 text-[var(--text-muted)]" />
-              {(['All', 'Easy', 'Medium', 'Hard'] as const).map(level => (
-                <button 
-                  key={level} 
-                  onClick={() => setFilter(level)} 
-                  className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-                    filter === level 
-                      ? 'bg-[var(--text-primary)] text-[var(--text-inverted)]' 
-                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)]'
-                  }`}
-                >
-                  {level}
-                </button>
-              ))}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-[var(--border-subtle)] p-3">
+              <div className="flex items-center gap-1.5 overflow-x-auto">
+                <Filter size={16} className="ml-1 mr-1 text-[var(--text-muted)] shrink-0" />
+                {(['All', 'Easy', 'Medium', 'Hard'] as const).map(level => (
+                  <button 
+                    key={level} 
+                    onClick={() => setFilter(level)} 
+                    className={`rounded-md px-3 py-1.5 text-xs sm:text-sm font-medium transition-colors shrink-0 ${
+                      filter === level 
+                        ? 'bg-[var(--text-primary)] text-[var(--text-inverted)]' 
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)]'
+                    }`}
+                  >
+                    {level}
+                  </button>
+                ))}
+                {authenticated && (
+                  <>
+                    <span className="mx-1 h-4 w-px bg-[var(--border-subtle)] shrink-0" />
+                    {(['all', 'unsolved', 'revision'] as const).map(mode => (
+                      <button
+                        key={mode}
+                        onClick={() => setStatusFilter(mode)}
+                        className={`rounded-md px-2.5 py-1.5 text-xs font-medium capitalize transition-colors shrink-0 ${
+                          statusFilter === mode
+                            ? 'bg-[var(--accent-surface)] text-[var(--text-primary)] border border-[var(--border-default)]'
+                            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
+                        }`}
+                      >
+                        {mode === 'all' ? 'All Status' : mode === 'revision' ? 'Revision' : 'Unsolved'}
+                      </button>
+                    ))}
+                  </>
+                )}
+              </div>
+
+              <label className="relative block w-full md:w-64 shrink-0">
+                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  placeholder="Search problems..."
+                  className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-base)] py-1.5 pl-9 pr-3 text-xs sm:text-sm outline-none transition-colors focus:border-[var(--border-strong)]"
+                />
+              </label>
             </div>
             
-            <div className="overflow-x-auto">
+            {/* Mobile Card List */}
+            <div className="md:hidden divide-y divide-[var(--border-subtle)]">
+              {visible.length ? visible.map((problem, index) => {
+                const complete = solved.includes(String(problem.id));
+                const isRevision = revisions.includes(String(problem.id));
+                const hasNote = !!notes[String(problem.id)];
+                return (
+                  <div key={problem.id} className={`p-4 space-y-3 ${complete ? 'bg-[var(--bg-surface-muted)]/40 opacity-80' : ''}`}>
+                    <div className="flex items-start gap-3">
+                      <button
+                        onClick={() => toggleProblem(problem.id)}
+                        disabled={!authenticated}
+                        aria-label={`Mark ${problem.title} as solved`}
+                        className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-all ${
+                          complete
+                            ? 'border-[var(--text-primary)] bg-[var(--text-primary)] text-[var(--text-inverted)]'
+                            : 'border-[var(--border-strong)] text-transparent'
+                        } ${!authenticated ? 'cursor-not-allowed opacity-50' : ''}`}
+                      >
+                        <CheckCircle2 size={12} strokeWidth={3} />
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <a
+                          href={problem.link}
+                          target="_blank"
+                          rel="noreferrer"
+                          className={`block text-sm font-semibold leading-snug ${
+                            complete ? 'text-[var(--text-muted)] line-through' : 'text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {index + 1}. {problem.title}
+                        </a>
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <span className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium ${difficultyStyle[problem.difficulty]}`}>
+                            {problem.difficulty}
+                          </span>
+                          <div className="flex items-center gap-1.5 ml-auto">
+                            <button
+                              onClick={() => setEditingNote({ id: String(problem.id), text: notes[String(problem.id)] || '' })}
+                              disabled={!authenticated}
+                              aria-label="Edit Note"
+                              className={`p-1 text-[var(--text-muted)] ${!authenticated ? 'opacity-50' : ''}`}
+                            >
+                              <FileText size={16} className={hasNote ? 'text-blue-500 fill-blue-500/20' : ''} />
+                            </button>
+                            <button
+                              onClick={() => toggleRevision(problem.id)}
+                              disabled={!authenticated}
+                              aria-label="Mark for Revision"
+                              className={`p-1 text-[var(--text-muted)] ${!authenticated ? 'opacity-50' : ''}`}
+                            >
+                              <Star size={16} className={isRevision ? 'text-yellow-500 fill-yellow-500' : ''} />
+                            </button>
+                            <Resource href={problem.videoSolutionUrl || problem.tutorialLink || `https://www.google.com/search?q=${encodeURIComponent(`${problem.title} tutorial`)}`} label="Tutorial" Icon={Youtube} />
+                            <Resource href={`/problem/${problem.id}/solution`} label="Code" Icon={Code2} />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              }) : (
+                <div className="py-12 text-center text-sm text-[var(--text-muted)]">
+                  No problems found for this filter.
+                </div>
+              )}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full min-w-[760px] table-fixed text-left">
                 <colgroup>
                   <col className="w-[5%]" />
@@ -301,7 +416,7 @@ const TopicPage: React.FC = () => {
                     />
                   )) : (
                     <tr>
-                      <td colSpan={6} className="py-14 text-center text-sm text-[var(--text-muted)]">
+                      <td colSpan={8} className="py-14 text-center text-sm text-[var(--text-muted)]">
                         No problems found for this filter.
                       </td>
                     </tr>

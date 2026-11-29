@@ -60,10 +60,9 @@ const POTDPage: React.FC = () => {
   useEffect(() => {
     const updateTime = () => {
       const now = new Date();
-      const tomorrow = new Date(now);
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      tomorrow.setHours(0, 0, 0, 0);
-      const seconds = Math.max(0, Math.floor((tomorrow.getTime() - now.getTime()) / 1000));
+      // Backend rotates POTD at UTC midnight (toISOString().split('T')[0])
+      const nextUtcMidnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+      const seconds = Math.max(0, Math.floor((nextUtcMidnight - now.getTime()) / 1000));
       const hours = String(Math.floor(seconds / 3600)).padStart(2, "0");
       const minutes = String(Math.floor((seconds % 3600) / 60)).padStart(2, "0");
       const secs = String(seconds % 60).padStart(2, "0");

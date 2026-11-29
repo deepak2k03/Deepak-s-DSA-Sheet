@@ -4,7 +4,7 @@ export interface StoredUser {
   email: string;
   solvedProblems?: string[];
   solvedHistory?: Array<{ problemId: string; solvedAt: string }>;
-  role?: 'user' | 'moderator' | 'content_manager' | 'admin';
+  role?: 'user' | 'admin';
   isActive?: boolean;
   emailVerified?: boolean;
   createdAt?: string;

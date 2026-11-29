@@ -14,7 +14,7 @@ This document breaks down the major functional modules within the client and ser
 - **`Topics.tsx`**: The main curriculum dashboard displaying topic cards grouped by category, showing completion progress, total problems count, and difficulty badges.
 - **`TopicPage.tsx`**: Detailed list of problems under a selected topic with search, difficulty filtering, completion checkboxes, personal notes drawer, and direct links to code/video tutorials and interactive visualizers.
 - **`POTDPage.tsx`**: Daily challenge interface showing the Problem of the Day, streak counters, historical participation, and solution submission status.
-- **`VisualizersPage.tsx` & `VisualizerDetailPage.tsx`**: Interactive algorithm visualizer hub. Embeds standalone visualizers inside `components/VisualizerFrame.tsx` with iframe sandboxing.
+- **`VisualizersPage.tsx` & `VisualizerDetailPage.tsx`**: Interactive algorithm, data structure, and sheet problem visualizer hub with unified search, URL-synced pillar/category/status filters, grouped sections, and Coming Soon states for unpublished drafts. Embeds live visualizers inside `components/VisualizerFrame.tsx` with iframe sandboxing.
 - **`LeaderboardPage.tsx`**: Global competitive rankings displaying user scores, solved counts, levels, streaks, and platform badges. Clicking any learner opens `components/UserSolvedProblemsModal.tsx` showing their detailed profile and compact 2-column topic-wise solved problems.
 - **`ProfilePage.tsx`**: User profile management supporting both personal view (`/profile`) and public profile views (`/profile/:username`). Features a balanced top dashboard (Solved Progress & Difficulty breakdown alongside a 52-week Activity Heatmap) and a dual-pane Master-Detail Curriculum & Solved Problems Explorer with topic navigation, responsive horizontal pill scrolling on mobile, live search, difficulty filters, compact 2-column problem cards, and pagination.
 - **`LoginPage.tsx`, `RegisterPage.tsx`, `ForgotPasswordPage.tsx`, `ResetPasswordPage.tsx`**: Authentication screens supporting email/password and Google OAuth.
@@ -26,7 +26,7 @@ This document breaks down the major functional modules within the client and ser
 - **`AdminTopicsTab.tsx`**: Topic catalog CRUD, order re-arrangement, icon selection, and status toggles (Live/Hidden/Deleted).
 - **`AdminProblemsTab.tsx`**: Sheet problem bank management with dual views (Problem Bank tabular view and Topic Hub accordion/pillar view), advanced filters (difficulty, status, visualizer availability), and modal editing.
 - **`AdminVisualizersTab.tsx`**: Visualizer catalog management, Cloudflare R2 asset link configuration, topic assignment, and iframe testing.
-- **`AdminUsersTab.tsx`**: User management table with role assignment (user, admin, superadmin), password reset triggers, and account lockout status.
+- **`AdminUsersTab.tsx`**: User management table with role assignment (`user`, `admin`), password reset triggers, and account lockout status.
 - **`AdminPOTDTab.tsx`**: Daily challenge scheduler, manual problem assignment, and participation metrics.
 - **`AdminLeaderboardTab.tsx`**: Scoring rules, XP multipliers, and ranking cache invalidation.
 - **`AdminAuditTab.tsx`**: Read-only timeline of administrative actions with JSON change diffs, IP logging, and actor identification.

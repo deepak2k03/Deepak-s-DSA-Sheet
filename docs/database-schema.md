@@ -19,7 +19,7 @@ Represents registered platform members, administrative users, and tracks learnin
 | `solvedHistory` | [{ problemId, solvedAt }] | Timestamped record of every solved challenge for streaks and graphs. |
 | `revisionProblems` | [String] | Array of bookmarked problem IDs for spaced repetition. |
 | `problemNotes` | [{ problemId, note, updatedAt }] | User markdown notes per problem. |
-| `role` | String | Role authorization: `'user'`, `'moderator'`, `'content_manager'`, `'admin'`. |
+| `role` | String | Role authorization: `'user'`, `'admin'`. |
 | `isActive` | Boolean | Account status flag. Default: `true`. |
 | `emailVerified` | Boolean | Email verification status. Default: `false`. |
 | `emailVerificationToken` | String | Cryptographic token for verification. |

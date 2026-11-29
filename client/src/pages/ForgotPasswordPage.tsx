@@ -38,7 +38,7 @@ const ForgotPasswordPage: React.FC = () => {
   };
 
   return (
-    <div className="flex h-[calc(100vh-72px)] items-center justify-center p-4" style={{ backgroundColor: 'var(--bg-base)', color: 'var(--text-primary)' }}>
+    <div className="flex min-h-[calc(100vh-72px)] items-center justify-center p-4 overflow-y-auto" style={{ backgroundColor: 'var(--bg-base)', color: 'var(--text-primary)' }}>
       <AnimatedBackground />
       <div className="z-10 w-full max-w-md">
         <Link to="/" className="mb-4 flex items-center justify-center gap-2 text-lg font-bold text-[var(--text-primary)] transition-colors hover:text-[var(--text-secondary)]">

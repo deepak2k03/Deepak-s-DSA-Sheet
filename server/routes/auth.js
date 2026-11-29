@@ -19,7 +19,7 @@ const {
 } = require('../utils/leaderboardService');
 const { getCanonicalTopicSlug } = require('../utils/topics');
 const { createPlainToken, hashToken } = require('../utils/tokenSecurity');
-const { sendPasswordResetEmail } = require('../utils/email');
+const { sendPasswordResetEmail, sendVerificationEmail } = require('../utils/email');
 const { writeAuditLog } = require('../utils/audit');
 const { OAuth2Client } = require('google-auth-library');
 
@@ -40,6 +40,9 @@ router.post('/signup', authRateLimiter, async (req, res) => {
   const { username, email, password } = req.body;
 
   try {
+    if (!password || password.length < 8) {
+      return res.status(400).json({ msg: 'Password must be at least 8 characters long.' });
+    }
     let user = await User.findOne({ email });
     if (user) return res.status(400).json({ msg: 'User already exists' });
 
@@ -64,6 +67,9 @@ router.post('/signup', authRateLimiter, async (req, res) => {
 
     await user.save();
     clearLeaderboardCache();
+    sendVerificationEmail(email, verificationTokenPlain).catch((err) => {
+      console.error('Background verification email dispatch failed:', err);
+    });
 
     const token = signSessionToken(user);
 
@@ -228,6 +234,9 @@ router.post('/request-email-verification', authRateLimiter, async (req, res) => 
     user.emailVerificationToken = hashToken(plain);
     user.emailVerificationExpires = new Date(Date.now() + 1000 * 60 * 30);
     await user.save();
+    sendVerificationEmail(user.email, plain).catch((err) => {
+      console.error('Background verification email dispatch failed:', err);
+    });
 
     return res.json({
       msg: 'Verification token generated.',

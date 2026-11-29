@@ -50,23 +50,37 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
     );
   }
 
+  const newUsersSeries = overview.trends?.newUsersByDay || [];
+  const solvesSeries = overview.trends?.solvesByDay || [];
+  const maxNewUsers = Math.max(...newUsersSeries.map((d) => d.value), 1);
+  const maxSolves = Math.max(...solvesSeries.map((d) => d.value), 1);
+
+  const formatDateOnly = (dateStr: string) => {
+    const parts = (dateStr || '').split('-');
+    if (parts.length === 3) {
+      return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])).toLocaleDateString();
+    }
+    return new Date(dateStr).toLocaleDateString();
+  };
+
   return (
-    <section className="grid gap-5 sm:grid-cols-2 md:grid-cols-3 2xl:grid-cols-6">
+    <section className="grid gap-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-7">
       {[
         ['Users', overview.stats.users],
         ['Active Users', overview.stats.activeUsers],
         ['Admins', overview.stats.admins],
         ['Problems', overview.stats.problems],
         ['Topics', overview.stats.topics],
+        ['Visualizers', overview.stats.visualizers ?? 0],
         ['Total Solves', overview.stats.totalSolved],
       ].map(([label, value]) => (
-        <div key={label} className="surface rounded-3xl p-6">
+        <div key={label} className="surface rounded-3xl p-5">
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-slate-400">{label}</p>
-          <p className="mt-3 text-3xl font-bold text-slate-900 dark:text-white">{value}</p>
+          <p className="mt-2.5 text-3xl font-bold text-slate-900 dark:text-white">{value}</p>
         </div>
       ))}
 
-      <div className="surface rounded-3xl p-6 sm:col-span-2 md:col-span-3 2xl:col-span-6">
+      <div className="surface rounded-3xl p-6 sm:col-span-2 md:col-span-3 lg:col-span-4 2xl:col-span-7">
         <p className="text-xs font-bold uppercase tracking-[0.18em] text-slate-400">Today&apos;s POTD</p>
         {overview.potd ? (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
@@ -75,7 +89,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                 #{overview.potd.problemNumber} {overview.potd.title}
               </h2>
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                Scheduled for {new Date(overview.potd.date).toLocaleDateString()}
+                Scheduled for {formatDateOnly(overview.potd.date)}
               </p>
             </div>
             <button
@@ -91,32 +105,38 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
       </div>
 
       {overview.trends && (
-        <div className="surface rounded-3xl p-6 sm:col-span-2 md:col-span-3 2xl:col-span-6">
+        <div className="surface rounded-3xl p-6 sm:col-span-2 md:col-span-3 lg:col-span-4 2xl:col-span-7">
           <div className="grid gap-6 md:grid-cols-3">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-slate-400">New Users (7d)</p>
-              <div className="mt-3 flex items-end gap-1">
-                {(overview.trends.newUsersByDay || []).map((item) => (
-                  <div
-                    key={item.date}
-                    className="flex-1 rounded-t bg-teal-500/80"
-                    style={{ height: `${Math.max(item.value * 12, 6)}px` }}
-                    title={`${item.date}: ${item.value}`}
-                  />
-                ))}
+              <div className="mt-3 flex h-24 items-end gap-1.5">
+                {newUsersSeries.map((item) => {
+                  const pct = Math.max(Math.round((item.value / maxNewUsers) * 100), item.value > 0 ? 12 : 6);
+                  return (
+                    <div
+                      key={item.date}
+                      className="flex-1 rounded-t bg-teal-500/80 transition-all"
+                      style={{ height: `${pct}%` }}
+                      title={`${item.date}: ${item.value}`}
+                    />
+                  );
+                })}
               </div>
             </div>
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-slate-400">Solves (7d)</p>
-              <div className="mt-3 flex items-end gap-1">
-                {(overview.trends.solvesByDay || []).map((item) => (
-                  <div
-                    key={item.date}
-                    className="flex-1 rounded-t bg-emerald-500/80"
-                    style={{ height: `${Math.max(item.value * 8, 6)}px` }}
-                    title={`${item.date}: ${item.value}`}
-                  />
-                ))}
+              <div className="mt-3 flex h-24 items-end gap-1.5">
+                {solvesSeries.map((item) => {
+                  const pct = Math.max(Math.round((item.value / maxSolves) * 100), item.value > 0 ? 12 : 6);
+                  return (
+                    <div
+                      key={item.date}
+                      className="flex-1 rounded-t bg-emerald-500/80 transition-all"
+                      style={{ height: `${pct}%` }}
+                      title={`${item.date}: ${item.value}`}
+                    />
+                  );
+                })}
               </div>
             </div>
             <div>

@@ -70,7 +70,37 @@ const sendPasswordResetEmail = async (email, plainToken) => {
   });
 };
 
+/**
+ * Sends an email verification link using the Resend API.
+ * @param {string} email - The recipient's email address.
+ * @param {string} plainToken - The unhashed verification token.
+ */
+const sendVerificationEmail = async (email, plainToken) => {
+  const frontendUrl = process.env.CLIENT_URL || process.env.FRONTEND_URL || 'http://localhost:5173';
+  const verifyUrl = `${frontendUrl}/login?verifyEmail=${encodeURIComponent(email)}&token=${encodeURIComponent(plainToken)}`;
+
+  const htmlBody = `
+    <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
+      <h2>Verify your email</h2>
+      <p>Thanks for signing up for DSA Sheet! Click the button below to verify your email address:</p>
+      <a href="${verifyUrl}" style="display: inline-block; padding: 10px 20px; background-color: #10b981; color: #fff; text-decoration: none; border-radius: 5px; margin: 10px 0;">
+        Verify Email
+      </a>
+      <p>This link expires in 30 minutes.</p>
+      <p style="font-size: 12px; color: #666; margin-top: 20px;">Or copy and paste this link: <br> ${verifyUrl}</p>
+    </div>
+  `;
+
+  await sendEmail({
+    to: email,
+    subject: 'Verify your email - DSA Sheet',
+    html: htmlBody,
+    text: `Verify your email for DSA Sheet by navigating to: ${verifyUrl} (Link expires in 30 minutes.)`,
+  });
+};
+
 module.exports = {
   sendEmail,
   sendPasswordResetEmail,
+  sendVerificationEmail,
 };

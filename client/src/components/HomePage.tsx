@@ -89,7 +89,7 @@ const HomePage: React.FC = () => {
               </span>
             </h1>
             
-            <p className="mt-4 sm:mt-6 max-w-xl text-base sm:text-lg text-[var(--text-secondary)] leading-relaxed text-justify lg:text-left">
+            <p className="mt-4 sm:mt-6 max-w-xl text-base sm:text-lg text-[var(--text-secondary)] leading-relaxed text-center lg:text-left">
               500+ hand-picked problems organized by patterns, difficulty, and topic. Stop jumping between random problems. Follow a structured path from fundamentals to interview-ready.
             </p>
             
@@ -133,12 +133,12 @@ const HomePage: React.FC = () => {
              {/* Feature highlight badges below animation */}
              <div className="w-full flex items-center justify-center z-20 mt-3 sm:mt-4 lg:mt-5 px-2">
                <div className="grid grid-cols-2 sm:flex sm:flex-row items-center justify-center gap-2.5 sm:gap-3.5 max-w-full">
-                 {/* Card 1: 500+ Problems */}
+                 {/* Card 1: Problems */}
                  <div className="flex items-center gap-3 sm:gap-3.5 px-4 py-2.5 sm:px-5 sm:py-3.5 rounded-2xl border border-[var(--border-subtle)] dark:border-emerald-500/20 bg-[var(--bg-surface)]/90 dark:bg-black/60 backdrop-blur-md shadow-sm hover:border-emerald-500/50 hover:bg-[var(--bg-surface-hover)] transition-all">
-                   <Layers size={24} className="text-emerald-400 shrink-0 stroke-[2.2]" />
+                   <BookOpen size={24} className="text-emerald-400 shrink-0 stroke-[2.2]" />
                    <div className="text-left min-w-0">
                      <p className="font-extrabold text-sm sm:text-base text-[var(--text-primary)] leading-tight tracking-tight whitespace-nowrap">
-                       500+
+                       {stats.totalProblems > 0 ? `${stats.totalProblems}+` : '500+'}
                      </p>
                      <p className="text-xs sm:text-sm text-[var(--text-secondary)] dark:text-zinc-400 leading-tight mt-0.5 whitespace-nowrap">
                        Problems
@@ -146,12 +146,12 @@ const HomePage: React.FC = () => {
                    </div>
                  </div>
 
-                 {/* Card 2: 20+ Topics */}
+                 {/* Card 2: Topics */}
                  <div className="flex items-center gap-3 sm:gap-3.5 px-4 py-2.5 sm:px-5 sm:py-3.5 rounded-2xl border border-[var(--border-subtle)] dark:border-emerald-500/20 bg-[var(--bg-surface)]/90 dark:bg-black/60 backdrop-blur-md shadow-sm hover:border-emerald-500/50 hover:bg-[var(--bg-surface-hover)] transition-all">
                    <Layers size={24} className="text-emerald-400 shrink-0 stroke-[2.2]" />
                    <div className="text-left min-w-0">
                      <p className="font-extrabold text-sm sm:text-base text-[var(--text-primary)] leading-tight tracking-tight whitespace-nowrap">
-                       20+
+                       {stats.topicsCount > 0 ? `${stats.topicsCount}+` : '20+'}
                      </p>
                      <p className="text-xs sm:text-sm text-[var(--text-secondary)] dark:text-zinc-400 leading-tight mt-0.5 whitespace-nowrap">
                        Topics

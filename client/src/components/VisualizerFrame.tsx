@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   RotateCcw,
   Maximize2,
@@ -31,7 +31,50 @@ export const VisualizerFrame: React.FC<VisualizerFrameProps> = ({
   const [hasError, setHasError] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const frameBodyRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+
+  const fitIframeContent = useCallback(() => {
+    const iframe = iframeRef.current;
+    const container = frameBodyRef.current;
+    if (!iframe || !container) return;
+
+    try {
+      const doc = iframe.contentDocument;
+      if (!doc || !doc.documentElement || !doc.body) return;
+
+      doc.documentElement.style.zoom = '1';
+      doc.documentElement.style.overflow = 'hidden';
+      doc.body.style.overflow = 'hidden';
+
+      const availW = container.clientWidth;
+      const availH = container.clientHeight;
+      if (!availW || !availH) return;
+
+      const naturalW = Math.max(doc.documentElement.scrollWidth, doc.body.scrollWidth);
+      const naturalH = Math.max(doc.documentElement.scrollHeight, doc.body.scrollHeight);
+
+      const scaleX = naturalW > availW ? availW / naturalW : 1;
+      const scaleY = naturalH > availH ? availH / naturalH : 1;
+      const scale = Math.max(0.5, Math.min(1, scaleX, scaleY));
+
+      doc.documentElement.style.zoom = scale < 0.995 ? String(scale) : '1';
+    } catch {
+      // Cross-origin iframe cannot be inspected
+    }
+  }, []);
+
+  // Re-fit iframe content when container resizes or fullscreen toggles
+  useEffect(() => {
+    const el = frameBodyRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+
+    const observer = new ResizeObserver(() => {
+      fitIframeContent();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [fitIframeContent]);
 
   // Sync fullscreen state
   useEffect(() => {
@@ -75,9 +118,9 @@ export const VisualizerFrame: React.FC<VisualizerFrameProps> = ({
   };
 
   const aspectClass = {
-    video: 'aspect-[16/9] min-h-[460px]',
-    square: 'aspect-square min-h-[400px]',
-    tall: 'min-h-[620px] h-[75vh]',
+    video: 'aspect-[16/9] min-h-[420px]',
+    square: 'aspect-square min-h-[380px]',
+    tall: 'h-[calc(100vh-11.5rem)] min-h-[380px]',
   }[aspectRatio];
 
   return (
@@ -88,34 +131,22 @@ export const VisualizerFrame: React.FC<VisualizerFrameProps> = ({
       } ${className}`}
     >
       {/* Frame Header Bar */}
-      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-4 py-2.5 sm:px-6">
-        <div className="flex items-center gap-3">
-          {/* Simulated Browser Dot Indicators */}
-          <div className="flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded-full bg-rose-500/80 inline-block" />
-            <span className="h-3 w-3 rounded-full bg-amber-500/80 inline-block" />
-            <span className="h-3 w-3 rounded-full bg-emerald-500/80 inline-block" />
-          </div>
-
-          <div className="h-4 w-px bg-[var(--border-subtle)]" />
-
-          {/* Title & Status Badge */}
-          <div className="flex items-center gap-2">
-            <span className="text-xs sm:text-sm font-semibold tracking-wide text-[var(--text-primary)]">
-              {title}
+      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-4 py-2 sm:px-5">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span
+            className={`h-2 w-2 rounded-full shrink-0 ${
+              status === 'available' ? 'bg-emerald-500' : 'bg-amber-500'
+            }`}
+          />
+          <span className="text-xs sm:text-sm font-semibold tracking-tight text-[var(--text-primary)] truncate">
+            {title}
+          </span>
+          {status !== 'available' && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 text-[10px] font-semibold dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20 shrink-0">
+              <AlertCircle size={11} />
+              Draft
             </span>
-            {status === 'available' ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20">
-                <CheckCircle2 size={11} />
-                Live
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 text-[10px] font-semibold dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20">
-                <AlertCircle size={11} />
-                Awaiting Code
-              </span>
-            )}
-          </div>
+          )}
         </div>
 
         {/* Toolbar Controls */}
@@ -157,7 +188,10 @@ export const VisualizerFrame: React.FC<VisualizerFrameProps> = ({
       </div>
 
       {/* Frame Body / Iframe Area */}
-      <div className={`relative w-full flex-1 bg-[var(--bg-base)] ${isFullscreen ? 'h-[calc(100vh-48px)]' : aspectClass}`}>
+      <div
+        ref={frameBodyRef}
+        className={`relative w-full bg-[var(--bg-base)] overflow-hidden ${isFullscreen ? 'flex-1 h-[calc(100vh-44px)]' : aspectClass}`}
+      >
         {/* Loading Spinner */}
         {isLoading && (
           <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[var(--bg-base)]/90 backdrop-blur-sm transition-opacity">
@@ -173,7 +207,12 @@ export const VisualizerFrame: React.FC<VisualizerFrameProps> = ({
           ref={iframeRef}
           src={src}
           title={title}
-          onLoad={() => setIsLoading(false)}
+          scrolling="no"
+          onLoad={() => {
+            setIsLoading(false);
+            fitIframeContent();
+            setTimeout(fitIframeContent, 150);
+          }}
           onError={() => {
             setIsLoading(false);
             setHasError(true);
@@ -181,7 +220,7 @@ export const VisualizerFrame: React.FC<VisualizerFrameProps> = ({
           sandbox="allow-scripts allow-same-origin allow-forms allow-modals"
           loading="lazy"
           style={{ backgroundColor: '#0a0a0a', colorScheme: 'dark' }}
-          className="h-full w-full border-0 bg-[#0a0a0a]"
+          className="absolute inset-0 h-full w-full border-0 bg-[#0a0a0a]"
         />
 
         {/* Load Failure Fallback Card */}
