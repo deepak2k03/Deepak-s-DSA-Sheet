@@ -25,7 +25,7 @@ router.get('/', async (req, res) => {
     return res.json(
       topics.map((topic) => ({
         ...topic,
-        problemCount: counts[topic.slug] || 0,
+        problemCount: counts[getCanonicalTopicSlug(topic.slug)] || counts[topic.slug] || 0,
       })),
     );
   } catch (error) {

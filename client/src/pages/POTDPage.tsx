@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   BarChart2,
   Calendar,
@@ -139,21 +140,21 @@ const POTDPage: React.FC = () => {
           </div>
 
           {/* Right Header: Sleek Unified Countdown Card */}
-          <div className="relative overflow-hidden rounded-3xl border border-emerald-500/30 bg-emerald-950/20 dark:bg-[#061410]/90 backdrop-blur-md p-5 sm:p-6 shadow-[var(--shadow-sm)] flex items-center justify-between gap-5 sm:gap-8 min-w-[320px] sm:min-w-[420px] shrink-0 self-start lg:self-center">
+          <div className="relative overflow-hidden rounded-3xl border border-emerald-500/30 bg-emerald-50/80 dark:bg-[#061410]/90 backdrop-blur-md p-5 sm:p-6 shadow-[var(--shadow-sm)] flex items-center justify-between gap-5 sm:gap-8 min-w-[320px] sm:min-w-[420px] shrink-0 self-start lg:self-center">
             {/* Subtle Ambient Radial Glow */}
             <div className="pointer-events-none absolute -right-6 -bottom-6 h-36 w-36 rounded-full bg-emerald-500/10 blur-2xl" />
 
             {/* Left: Timer details */}
             <div className="relative z-10 flex flex-col justify-between">
               <div className="flex items-center gap-2">
-                <Clock size={16} className="text-emerald-500 dark:text-emerald-400" />
+                <Clock size={16} className="text-emerald-600 dark:text-emerald-400" />
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
                   REFRESHES IN
                 </span>
               </div>
 
               <p className="my-2 sm:my-2.5 font-mono text-2xl sm:text-3xl font-extrabold text-[var(--text-primary)] tracking-wide">
-                {timeLeft || "03h : 56m : 09s"}
+                {timeLeft || "--h : --m : --s"}
               </p>
 
               <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
@@ -163,7 +164,7 @@ const POTDPage: React.FC = () => {
             </div>
 
             {/* Right: Calendar Square Badge */}
-            <div className="relative z-10 flex h-20 w-20 sm:h-22 sm:w-22 shrink-0 items-center justify-center rounded-2xl border border-emerald-500/30 bg-emerald-500/10 dark:bg-emerald-500/10 text-emerald-500 dark:text-emerald-400 shadow-inner">
+            <div className="relative z-10 flex h-20 w-20 sm:h-24 sm:w-24 shrink-0 items-center justify-center rounded-2xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shadow-inner">
               <Calendar size={38} strokeWidth={1.8} className="drop-shadow-[0_0_10px_rgba(52,211,153,0.3)]" />
             </div>
           </div>
@@ -224,15 +225,13 @@ const POTDPage: React.FC = () => {
                     <span>Tutorial</span>
                   </a>
 
-                  <a
-                    href={`/problem/${problem.id}/solution`}
-                    target="_blank"
-                    rel="noreferrer"
+                  <Link
+                    to={`/problem/${problem.id}/solution`}
                     className="inline-flex items-center gap-2.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 py-3 text-sm font-bold text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] shadow-[var(--shadow-xs)] transition-all group active:scale-[0.98]"
                   >
                     <Code2 size={16} className="transition-transform group-hover:scale-110" />
                     <span>Code</span>
-                  </a>
+                  </Link>
 
                   <a
                     href={problem.link}
@@ -245,13 +244,13 @@ const POTDPage: React.FC = () => {
                   </a>
 
                   {problem.visualizerSlug && (
-                    <a
-                      href={`/visualizers/${problem.visualizerSlug}`}
+                    <Link
+                      to={`/visualizers/${problem.visualizerSlug}`}
                       className="inline-flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm font-bold text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 transition-all shadow-[var(--shadow-xs)]"
                     >
                       <PlayCircle size={16} className="text-amber-500 animate-pulse" />
                       <span>Interactive Visualizer</span>
-                    </a>
+                    </Link>
                   )}
                 </div>
               </div>

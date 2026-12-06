@@ -66,11 +66,11 @@ export const AdminPOTDTab: React.FC<AdminPOTDTabProps> = ({
     <section className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2.5">
+          <h1 className="text-2xl font-black text-[var(--text-primary)] flex items-center gap-2.5">
             <Sparkles className="text-emerald-500" size={24} />
             Problem of the Day Control Center
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">
             Select the featured problem, customize challenge guidance, override focus area tags, and schedule dates with live preview.
           </p>
         </div>
@@ -79,11 +79,11 @@ export const AdminPOTDTab: React.FC<AdminPOTDTabProps> = ({
             href="/potd"
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#101614] px-4 py-2 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 transition shadow-sm"
+            className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-4 py-2 text-xs sm:text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition shadow-sm"
           >
             <Eye size={15} />
             <span>View Public POTD</span>
-            <ExternalLink size={13} className="text-slate-400" />
+            <ExternalLink size={13} className="text-[var(--text-muted)]" />
           </a>
         </div>
       </div>
@@ -167,7 +167,7 @@ export const AdminPOTDTab: React.FC<AdminPOTDTabProps> = ({
                 type="button"
                 onClick={assignPotd}
                 disabled={saving || !selectedPotdProblemId}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#123b36] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#0b2d29] disabled:opacity-60 dark:bg-teal-400 dark:text-[#08241f] dark:hover:bg-teal-300"
+                className="button-primary flex-1 justify-center py-3 disabled:opacity-60"
               >
                 {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
                 Save &amp; Set POTD

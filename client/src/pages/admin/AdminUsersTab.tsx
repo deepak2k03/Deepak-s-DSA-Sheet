@@ -58,12 +58,12 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
   const currentUser = getStoredUser();
 
   return (
-    <section className="surface rounded-3xl p-6">
+    <section className="rounded-3xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-xs)]">
       <div className="mb-5 flex flex-col gap-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+          <h2 className="text-xl font-bold text-[var(--text-primary)]">
             User Access{' '}
-            <span className="ml-1 text-sm font-normal text-slate-400">
+            <span className="ml-1 text-sm font-normal text-[var(--text-muted)]">
               ({usersPagination.total})
             </span>
           </h2>

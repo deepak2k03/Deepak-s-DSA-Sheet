@@ -156,12 +156,10 @@ const SolutionPage: React.FC = () => {
 
   const visualizerRenderSrc = useMemo(() => {
     if (!effectiveVisualizerSlug) return '';
-    const token = getStoredToken();
     const rawRenderUrl = apiUrl(`/api/visualizers/render/${effectiveVisualizerSlug}`);
     const cacheKey = problem?.updatedAt ? new Date(problem.updatedAt).getTime() : (problem?.id || '1');
     const separator = rawRenderUrl.includes('?') ? '&' : '?';
-    const withCache = `${rawRenderUrl}${separator}v=${cacheKey}`;
-    return token ? `${withCache}&token=${encodeURIComponent(token)}` : withCache;
+    return `${rawRenderUrl}${separator}v=${cacheKey}`;
   }, [effectiveVisualizerSlug, problem?.updatedAt, problem?.id]);
 
   if (loading) {
@@ -209,7 +207,13 @@ const SolutionPage: React.FC = () => {
               className="inline-flex items-center text-xs sm:text-sm font-semibold text-[var(--text-secondary)] hover:text-teal-600 dark:hover:text-teal-400 transition-colors"
             >
               <ArrowLeft size={16} className="mr-1.5" />
-              Back to {problem.topic ? `${problem.topic.charAt(0).toUpperCase() + problem.topic.slice(1)} Problems` : 'Roadmap'}
+              Back to{' '}
+              {problem.topic
+                ? `${problem.topic
+                    .split(/[-_\s]+/)
+                    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+                    .join(' ')} Problems`
+                : 'Roadmap'}
             </Link>
 
             {problem.link && (
@@ -217,7 +221,7 @@ const SolutionPage: React.FC = () => {
                 href={problem.link}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white transition"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)] transition"
               >
                 <span>Solve on Platform</span>
                 <ExternalLink size={13} />

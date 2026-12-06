@@ -108,14 +108,8 @@ const HomePage: React.FC = () => {
               </Link>
             </div>
             
-            <div className="mt-6 sm:mt-8 lg:mt-12 flex items-center justify-center lg:justify-start gap-3 sm:gap-6 flex-wrap w-full">
-              <div className="flex -space-x-2.5 sm:-space-x-3">
-                {[...Array(4)].map((_, i) => (
-                  <div key={i} className="h-8 w-8 sm:h-10 sm:w-10 rounded-full border-2 border-[var(--bg-base)] bg-[var(--bg-surface-muted)] flex items-center justify-center text-[10px] sm:text-xs font-bold text-[var(--text-secondary)]">
-                    {String.fromCharCode(65 + i)}
-                  </div>
-                ))}
-              </div>
+            <div className="mt-6 sm:mt-8 lg:mt-12 inline-flex items-center justify-center lg:justify-start gap-2.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-surface)] px-4 py-2 shadow-[var(--shadow-xs)]">
+              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
               <p className="text-xs sm:text-sm font-medium text-[var(--text-secondary)]">
                 Join <span className="font-bold text-[var(--text-primary)]">{stats.activeUsers || '400+'}</span> active learners today
               </p>
@@ -135,7 +129,7 @@ const HomePage: React.FC = () => {
                <div className="grid grid-cols-2 sm:flex sm:flex-row items-center justify-center gap-2.5 sm:gap-3.5 max-w-full">
                  {/* Card 1: Problems */}
                  <div className="flex items-center gap-3 sm:gap-3.5 px-4 py-2.5 sm:px-5 sm:py-3.5 rounded-2xl border border-[var(--border-subtle)] dark:border-emerald-500/20 bg-[var(--bg-surface)]/90 dark:bg-black/60 backdrop-blur-md shadow-sm hover:border-emerald-500/50 hover:bg-[var(--bg-surface-hover)] transition-all">
-                   <BookOpen size={24} className="text-emerald-400 shrink-0 stroke-[2.2]" />
+                   <BookOpen size={24} className="text-emerald-600 dark:text-emerald-400 shrink-0 stroke-[2.2]" />
                    <div className="text-left min-w-0">
                      <p className="font-extrabold text-sm sm:text-base text-[var(--text-primary)] leading-tight tracking-tight whitespace-nowrap">
                        {stats.totalProblems > 0 ? `${stats.totalProblems}+` : '500+'}
@@ -148,7 +142,7 @@ const HomePage: React.FC = () => {
 
                  {/* Card 2: Topics */}
                  <div className="flex items-center gap-3 sm:gap-3.5 px-4 py-2.5 sm:px-5 sm:py-3.5 rounded-2xl border border-[var(--border-subtle)] dark:border-emerald-500/20 bg-[var(--bg-surface)]/90 dark:bg-black/60 backdrop-blur-md shadow-sm hover:border-emerald-500/50 hover:bg-[var(--bg-surface-hover)] transition-all">
-                   <Layers size={24} className="text-emerald-400 shrink-0 stroke-[2.2]" />
+                   <Layers size={24} className="text-emerald-600 dark:text-emerald-400 shrink-0 stroke-[2.2]" />
                    <div className="text-left min-w-0">
                      <p className="font-extrabold text-sm sm:text-base text-[var(--text-primary)] leading-tight tracking-tight whitespace-nowrap">
                        {stats.topicsCount > 0 ? `${stats.topicsCount}+` : '20+'}
@@ -161,7 +155,7 @@ const HomePage: React.FC = () => {
 
                  {/* Card 3: Pattern-based Learning */}
                  <div className="flex items-center gap-3 sm:gap-3.5 px-4 py-2.5 sm:px-5 sm:py-3.5 rounded-2xl border border-[var(--border-subtle)] dark:border-emerald-500/20 bg-[var(--bg-surface)]/90 dark:bg-black/60 backdrop-blur-md shadow-sm hover:border-emerald-500/50 hover:bg-[var(--bg-surface-hover)] transition-all">
-                   <TargetIcon className="w-6 h-6 text-emerald-400 shrink-0 stroke-[2.2]" />
+                   <TargetIcon className="w-6 h-6 text-emerald-600 dark:text-emerald-400 shrink-0 stroke-[2.2]" />
                    <div className="text-left min-w-0">
                      <p className="font-extrabold text-sm sm:text-base text-[var(--text-primary)] leading-tight tracking-tight whitespace-nowrap">
                        Pattern-based
@@ -174,7 +168,7 @@ const HomePage: React.FC = () => {
 
                  {/* Card 4: Progress Tracking */}
                  <div className="flex items-center gap-3 sm:gap-3.5 px-4 py-2.5 sm:px-5 sm:py-3.5 rounded-2xl border border-[var(--border-subtle)] dark:border-emerald-500/20 bg-[var(--bg-surface)]/90 dark:bg-black/60 backdrop-blur-md shadow-sm hover:border-emerald-500/50 hover:bg-[var(--bg-surface-hover)] transition-all">
-                   <AscendingBarsIcon className="w-6 h-6 text-emerald-400 shrink-0 stroke-[2.4]" />
+                   <AscendingBarsIcon className="w-6 h-6 text-emerald-600 dark:text-emerald-400 shrink-0 stroke-[2.4]" />
                    <div className="text-left min-w-0">
                      <p className="font-extrabold text-sm sm:text-base text-[var(--text-primary)] leading-tight tracking-tight whitespace-nowrap">
                        Progress
@@ -192,14 +186,21 @@ const HomePage: React.FC = () => {
 
         {/* STATS SECTION */}
         <section className="border-y border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/50">
-          <div className="page-wrap grid grid-cols-2 divide-x divide-[var(--border-subtle)] md:grid-cols-4">
+          <div className="page-wrap grid grid-cols-2 md:grid-cols-4">
             {[
               [stats.totalProblems, 'Curated problems'],
               [stats.topicsCount, 'Learning tracks'],
               [stats.totalSolves, 'Problems solved'],
               [stats.activeUsers, 'Active learners']
-            ].map(([value, label]) => (
-              <div key={String(label)} className="px-5 py-12 text-center group">
+            ].map(([value, label], idx) => (
+              <div
+                key={String(label)}
+                className={`px-5 py-10 sm:py-12 text-center group border-[var(--border-subtle)] ${
+                  idx % 2 === 1 ? 'border-l' : ''
+                } ${idx >= 2 ? 'border-t md:border-t-0' : ''} ${
+                  idx > 0 ? 'md:border-l' : ''
+                }`}
+              >
                 <p className="text-4xl font-extrabold tracking-tight text-[var(--text-primary)] transition-transform group-hover:scale-105">{value}</p>
                 <p className="mt-3 text-xs font-semibold uppercase tracking-[0.2em] text-[var(--text-muted)]">{label}</p>
               </div>

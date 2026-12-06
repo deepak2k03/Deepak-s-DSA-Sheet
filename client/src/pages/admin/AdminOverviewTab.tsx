@@ -74,33 +74,33 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
         ['Visualizers', overview.stats.visualizers ?? 0],
         ['Total Solves', overview.stats.totalSolved],
       ].map(([label, value]) => (
-        <div key={label} className="surface rounded-3xl p-5">
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-slate-400">{label}</p>
-          <p className="mt-2.5 text-3xl font-bold text-slate-900 dark:text-white">{value}</p>
+        <div key={label} className="rounded-3xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-xs)]">
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-[var(--text-muted)]">{label}</p>
+          <p className="mt-2.5 text-3xl font-bold text-[var(--text-primary)]">{value}</p>
         </div>
       ))}
 
-      <div className="surface rounded-3xl p-6 sm:col-span-2 md:col-span-3 lg:col-span-4 2xl:col-span-7">
-        <p className="text-xs font-bold uppercase tracking-[0.18em] text-slate-400">Today&apos;s POTD</p>
+      <div className="rounded-3xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-xs)] sm:col-span-2 md:col-span-3 lg:col-span-4 2xl:col-span-7">
+        <p className="text-xs font-bold uppercase tracking-[0.18em] text-[var(--text-muted)]">Today&apos;s POTD</p>
         {overview.potd ? (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+              <h2 className="text-xl font-bold text-[var(--text-primary)]">
                 #{overview.potd.problemNumber} {overview.potd.title}
               </h2>
-              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              <p className="mt-1 text-sm text-[var(--text-secondary)]">
                 Scheduled for {formatDateOnly(overview.potd.date)}
               </p>
             </div>
             <button
               onClick={onNavigateToPOTD}
-              className="rounded-xl bg-[#123b36] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#0b2d29] dark:bg-teal-400 dark:text-[#08241f] dark:hover:bg-teal-300"
+              className="button-primary text-sm font-semibold"
             >
               Change POTD
             </button>
           </div>
         ) : (
-          <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">No problem is pinned for today yet.</p>
+          <p className="mt-4 text-sm text-[var(--text-muted)]">No problem is pinned for today yet.</p>
         )}
       </div>
 
