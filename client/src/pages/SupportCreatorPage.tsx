@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Copy, Heart, ShieldCheck, Sparkles, Server, BookOpen } from 'lucide-react';
+import { Check, Copy, Heart, ShieldCheck, Layers, Server, BookOpen } from 'lucide-react';
 import AnimatedBackground from '../components/AnimatedBackground';
 import Footer from '../components/Footer';
 
@@ -25,7 +25,7 @@ const SupportCreatorPage: React.FC = () => {
       {/* Centered Main Area */}
       <main className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 flex items-center justify-center">
         
-        <section className="w-full overflow-hidden rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xl flex flex-col md:flex-row">
+        <section className="w-full overflow-hidden rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-[var(--shadow-lg)] flex flex-col md:flex-row">
           
           {/* Left Panel - Story & Reassurance */}
           <div className="flex-1 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/70 p-8 sm:p-10 md:p-12 md:border-b-0 md:border-r flex flex-col justify-between">
@@ -46,32 +46,32 @@ const SupportCreatorPage: React.FC = () => {
               {/* Impact Highlights */}
               <div className="mt-8 space-y-3.5">
                 <div className="flex items-start gap-3">
-                  <div className="h-7 w-7 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center text-emerald-500 shrink-0 mt-0.5">
+                  <div className="h-7 w-7 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] flex items-center justify-center text-[var(--text-secondary)] shrink-0 mt-0.5">
                     <Server size={14} />
                   </div>
                   <div className="text-xs">
-                    <p className="font-semibold text-[var(--text-primary)]">Fast & Reliable Hosting</p>
-                    <p className="text-[var(--text-muted)]">Powers interactive HTML5 visualizers and daily streaks.</p>
+                    <p className="font-semibold text-[var(--text-primary)]">Infrastructure & Visualizers</p>
+                    <p className="text-[var(--text-muted)]">Keeps interactive animations and streak tracking running smoothly.</p>
                   </div>
                 </div>
 
                 <div className="flex items-start gap-3">
-                  <div className="h-7 w-7 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center text-teal-500 shrink-0 mt-0.5">
+                  <div className="h-7 w-7 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] flex items-center justify-center text-[var(--text-secondary)] shrink-0 mt-0.5">
                     <BookOpen size={14} />
                   </div>
                   <div className="text-xs">
-                    <p className="font-semibold text-[var(--text-primary)]">Curated Curriculum & Solutions</p>
-                    <p className="text-[var(--text-muted)]">Expands problem approaches, test cases, and editorial notes.</p>
+                    <p className="font-semibold text-[var(--text-primary)]">Curriculum & Solutions</p>
+                    <p className="text-[var(--text-muted)]">Supports new problem approaches, test cases, and editorial notes.</p>
                   </div>
                 </div>
 
                 <div className="flex items-start gap-3">
-                  <div className="h-7 w-7 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center text-amber-500 shrink-0 mt-0.5">
-                    <Sparkles size={14} />
+                  <div className="h-7 w-7 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] flex items-center justify-center text-[var(--text-secondary)] shrink-0 mt-0.5">
+                    <Layers size={14} />
                   </div>
                   <div className="text-xs">
-                    <p className="font-semibold text-[var(--text-primary)]">No Paywalls, Forever Free</p>
-                    <p className="text-[var(--text-muted)]">Community-supported so learners anywhere can prepare freely.</p>
+                    <p className="font-semibold text-[var(--text-primary)]">Open Access</p>
+                    <p className="text-[var(--text-muted)]">Every track and visualizer stays free without paywalls.</p>
                   </div>
                 </div>
               </div>
@@ -147,7 +147,7 @@ const SupportCreatorPage: React.FC = () => {
                 Account Holder: <span className="font-bold">Deepak Singh</span>
               </p>
               <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
-                Every bit of support is deeply appreciated! ❤️
+                Thank you for supporting independent education.
               </p>
             </div>
           </div>

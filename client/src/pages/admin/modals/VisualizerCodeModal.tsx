@@ -91,7 +91,7 @@ export const VisualizerCodeModal: React.FC<VisualizerCodeModalProps> = ({
         {/* Modal Body: Textarea Editor */}
         <div className="p-6 flex-1 overflow-hidden flex flex-col space-y-3 min-h-0">
           <div className="rounded-xl border border-amber-500/20 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300 flex items-center justify-between shrink-0">
-            <span>💡 Paste your HTML markup, CSS styles, and JS animation code directly below.</span>
+            <span>Paste your HTML markup, CSS styles, and JS animation code directly below.</span>
             <a
               href={streamUrl}
               target="_blank"
@@ -120,7 +120,7 @@ export const VisualizerCodeModal: React.FC<VisualizerCodeModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-[var(--border-strong)] px-4 py-2 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-[var(--bg-surface-hover)]"
+              className="button-secondary !px-4 !py-2 text-sm"
             >
               Cancel
             </button>
@@ -128,7 +128,7 @@ export const VisualizerCodeModal: React.FC<VisualizerCodeModalProps> = ({
               type="button"
               onClick={onSave}
               disabled={saving}
-              className="rounded-xl bg-[#123b36] px-5 py-2 text-sm font-bold text-white transition hover:bg-[#0b2d29] disabled:opacity-70 dark:bg-teal-400 dark:text-[#08241f] dark:hover:bg-teal-300 flex items-center gap-1.5"
+              className="button-primary !px-5 !py-2 text-sm disabled:opacity-70"
             >
               {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
               Save Code

@@ -78,7 +78,7 @@ export const AdminLeaderboardTab: React.FC<AdminLeaderboardTabProps> = ({
             type="button"
             onClick={handleRefreshLeaderboardCache}
             disabled={refreshingLeaderboard}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#101614] px-4 py-2 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 transition shadow-sm disabled:opacity-60"
+            className="button-secondary !py-2 !px-4 text-xs sm:text-sm disabled:opacity-60"
           >
             <RefreshCw size={14} className={refreshingLeaderboard ? 'animate-spin' : ''} />
             <span>{refreshingLeaderboard ? 'Recalculating...' : 'Force Refresh Cache'}</span>
@@ -87,11 +87,11 @@ export const AdminLeaderboardTab: React.FC<AdminLeaderboardTabProps> = ({
             href="/leaderboard"
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#101614] px-4 py-2 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 transition shadow-sm"
+            className="button-secondary !py-2 !px-4 text-xs sm:text-sm"
           >
             <Eye size={15} />
             <span>View Public Leaderboard</span>
-            <ExternalLink size={13} className="text-slate-400" />
+            <ExternalLink size={13} className="text-[var(--text-muted)]" />
           </a>
         </div>
       </div>
@@ -340,7 +340,7 @@ export const AdminLeaderboardTab: React.FC<AdminLeaderboardTabProps> = ({
               type="button"
               onClick={saveLeaderboardSettings}
               disabled={savingLeaderboard}
-              className="inline-flex items-center gap-2 rounded-2xl bg-[#123b36] px-8 py-3 text-sm font-bold text-white shadow-lg shadow-teal-900/10 transition hover:bg-[#0b2d29] disabled:opacity-60 dark:bg-teal-400 dark:text-[#08241f] dark:hover:bg-teal-300"
+              className="button-primary !px-8 !py-3 text-sm disabled:opacity-60"
             >
               {savingLeaderboard ? (
                 <Loader2 size={16} className="animate-spin" />

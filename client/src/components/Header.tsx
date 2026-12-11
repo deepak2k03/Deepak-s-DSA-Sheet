@@ -415,7 +415,7 @@ const Header: React.FC = () => {
                   <Link
                     to="/login"
                     onClick={() => setIsMobileMenuOpen(false)}
-                    className="button-primary w-full flex items-center justify-center gap-2 !py-2.5 !rounded-xl text-sm font-bold shadow-md"
+                    className="button-primary w-full flex items-center justify-center gap-2 !py-2.5 !rounded-xl text-sm font-bold"
                   >
                     <LogIn size={16} />
                     <span>Log in / Sign up</span>
@@ -449,7 +449,7 @@ const MobileNavLink = ({
     className={clsx(
       'flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200',
       active
-        ? 'bg-[var(--accent-surface)] text-[var(--text-primary)] border border-[var(--accent-border, rgba(94,234,212,0.2))] shadow-sm'
+        ? 'bg-[var(--accent-surface)] text-[var(--text-primary)] border border-[var(--border-default)] shadow-[var(--shadow-xs)]'
         : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
     )}
   >

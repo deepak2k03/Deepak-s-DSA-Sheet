@@ -9,7 +9,7 @@ import {
   BookOpen,
   ChevronDown,
   ChevronUp,
-  Sparkles,
+  PlayCircle,
   Loader2,
   Calendar,
   AlertCircle,
@@ -244,14 +244,14 @@ export const UserSolvedProblemsModal: React.FC<UserSolvedProblemsModalProps> = (
       aria-labelledby="solved-modal-title"
     >
       <div
-        className="relative w-full max-w-4xl max-h-[90vh] flex flex-col rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xl overflow-hidden text-[var(--text-primary)]"
+        className="relative w-full max-w-4xl max-h-[90vh] flex flex-col rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-xl)] overflow-hidden text-[var(--text-primary)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header Bar */}
         <div className="flex items-start justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-4 sm:p-6">
           <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
             {/* Avatar Initial */}
-            <div className="h-12 w-12 sm:h-14 sm:w-14 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white font-black text-xl sm:text-2xl flex items-center justify-center shrink-0 shadow-md">
+            <div className="h-12 w-12 sm:h-14 sm:w-14 rounded-2xl bg-emerald-600 dark:bg-emerald-500 text-white font-bold text-xl sm:text-2xl flex items-center justify-center shrink-0">
               {(username || 'U').charAt(0).toUpperCase()}
             </div>
 
@@ -539,8 +539,8 @@ export const UserSolvedProblemsModal: React.FC<UserSolvedProblemsModalProps> = (
                                       </span>
                                     </div>
                                     {problem.hasVisualizer && (
-                                      <span className="inline-flex items-center gap-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200 px-1.5 py-0.2 text-[9px] font-bold dark:bg-teal-500/10 dark:text-teal-300 dark:border-teal-500/20">
-                                        <Sparkles size={9} />
+                                      <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 text-teal-700 border border-teal-200 px-1.5 py-0.5 text-[10px] font-semibold dark:bg-teal-500/10 dark:text-teal-300 dark:border-teal-500/20">
+                                        <PlayCircle size={9} />
                                         Visualizer
                                       </span>
                                     )}
@@ -571,7 +571,7 @@ export const UserSolvedProblemsModal: React.FC<UserSolvedProblemsModalProps> = (
                                         className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-teal-700 hover:bg-teal-100 dark:border-teal-500/30 dark:bg-teal-500/10 dark:text-teal-300 dark:hover:bg-teal-500/20 transition"
                                         title="Open Interactive Visualizer"
                                       >
-                                        <Sparkles size={10} />
+                                        <PlayCircle size={10} />
                                         <span>Animate</span>
                                       </Link>
                                     )}

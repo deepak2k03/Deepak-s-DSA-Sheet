@@ -176,7 +176,7 @@ export const AdminTopicsTab: React.FC<AdminTopicsTabProps> = ({
           />
           <button
             disabled={saving}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#123b36] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#0b2d29] disabled:opacity-70 dark:bg-teal-400 dark:text-[#08241f] dark:hover:bg-teal-300 shadow-sm"
+            className="button-primary w-full !py-3 text-sm disabled:opacity-70"
           >
             {saving ? (
               <Loader2 size={16} className="animate-spin" />
@@ -300,7 +300,7 @@ export const AdminTopicsTab: React.FC<AdminTopicsTabProps> = ({
                 className="flex flex-col gap-4 rounded-2xl border border-slate-200/80 p-4 transition hover:border-teal-500/30 dark:border-white/10 md:flex-row md:items-center md:justify-between"
               >
                 <div className="flex items-start gap-4">
-                  <div className="rounded-2xl bg-[#dceee9] p-3 text-[#123b36] dark:bg-teal-400/10 dark:text-teal-300">
+                  <div className="rounded-xl bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)] p-3 text-[var(--text-primary)]">
                     {getTopicIcon(topic.iconKey, 20)}
                   </div>
                   <div>

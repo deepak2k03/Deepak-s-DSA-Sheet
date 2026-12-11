@@ -694,9 +694,9 @@ const VisualizerCard: React.FC<{ item: VisualizerAlgorithm }> = ({ item }) => {
 
   return (
     <div
-      className={`group relative flex flex-col justify-between rounded-2xl border bg-[var(--bg-surface)] p-5 transition-all duration-200 ${
+      className={`group relative flex flex-col justify-between rounded-2xl border bg-[var(--bg-surface)] p-5 transition-colors duration-150 ${
         isReady
-          ? 'border-[var(--border-default)] shadow-[var(--shadow-xs)] hover:border-emerald-500/50 hover:shadow-[var(--shadow-md)] hover:-translate-y-0.5'
+          ? 'border-[var(--border-default)] shadow-[var(--shadow-xs)] hover:border-emerald-500/50 hover:bg-[var(--bg-surface-hover)]'
           : 'border-[var(--border-subtle)] opacity-80 hover:opacity-100 hover:border-[var(--border-default)]'
       }`}
     >

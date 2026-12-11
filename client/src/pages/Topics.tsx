@@ -200,7 +200,7 @@ const TopicsPage: React.FC = () => {
                   <Link
                     key={topic.id || topic.slug}
                     to={`/topic/${topic.slug}`}
-                    className="group flex flex-col rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-sm)] transition-all hover:border-[var(--text-primary)] hover:shadow-[var(--shadow-md)] hover:-translate-y-0.5"
+                    className="group flex flex-col rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-sm)] transition-colors hover:border-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]"
                   >
                     <div className="flex items-start justify-between mb-4">
                       <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--bg-surface-muted)] text-[var(--text-primary)]">

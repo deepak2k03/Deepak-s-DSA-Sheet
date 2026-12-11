@@ -3,15 +3,15 @@ import { useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   Boxes,
+  CheckCircle2,
   FileCode,
+  Flame,
   FolderTree,
   LayoutDashboard,
   RefreshCw,
   Shield,
-  Sparkles,
   Trophy,
   Users,
-  Wrench,
   X,
 } from 'lucide-react';
 import AnimatedBackground from '../components/AnimatedBackground';
@@ -1332,7 +1332,7 @@ const AdminPage: React.FC = () => {
     { id: 'problems', label: 'Sheet Problems', icon: <FileCode size={16} />, badge: problemsPagination.total || problems.length },
     { id: 'visualizers', label: 'Visualizers', icon: <Boxes size={16} />, badge: visualizersPagination.total || visualizers.length },
     { id: 'users', label: 'Users & Access', icon: <Users size={16} />, badge: usersPagination.total || users.length },
-    { id: 'potd', label: 'POTD Control', icon: <Sparkles size={16} /> },
+    { id: 'potd', label: 'POTD Control', icon: <Flame size={16} /> },
     { id: 'leaderboard', label: 'Leaderboard', icon: <Trophy size={16} /> },
     { id: 'audit', label: 'Audit Log', icon: <Shield size={16} /> },
   ];
@@ -1345,15 +1345,11 @@ const AdminPage: React.FC = () => {
         {/* Header */}
         <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-teal-500/30 bg-teal-500/10 px-3 py-1 text-xs font-semibold text-teal-600 dark:text-teal-300">
-              <Wrench size={12} />
-              <span>Administration &amp; Content Management</span>
-            </div>
-            <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--text-primary)]">
               Platform Control Center
             </h1>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-              Manage sheet problems, topics, interactive visualizers, daily challenge, leaderboard rules, and platform access.
+            <p className="mt-1 text-sm text-[var(--text-secondary)]">
+              Manage problems, topics, interactive visualizers, daily challenge, leaderboard rules, and access.
             </p>
           </div>
 
@@ -1362,7 +1358,7 @@ const AdminPage: React.FC = () => {
               type="button"
               onClick={() => loadAdminData(true)}
               disabled={refreshing}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#101614] px-4 py-2 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 transition shadow-sm disabled:opacity-60"
+              className="button-secondary !py-2 !px-4 text-xs sm:text-sm disabled:opacity-60"
             >
               <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
               <span>{refreshing ? 'Refreshing...' : 'Refresh'}</span>
@@ -1384,9 +1380,9 @@ const AdminPage: React.FC = () => {
         )}
 
         {notice && (
-          <div className="mb-6 flex items-center justify-between rounded-2xl border border-emerald-500/20 bg-emerald-500/10 p-4 text-sm text-emerald-600 dark:text-emerald-300">
+          <div className="mb-6 flex items-center justify-between rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-4 text-sm text-emerald-700 dark:text-emerald-300">
             <div className="flex items-center gap-2">
-              <Sparkles size={18} className="shrink-0" />
+              <CheckCircle2 size={18} className="shrink-0" />
               <span>{notice}</span>
             </div>
             <button type="button" onClick={() => setNotice(null)} className="rounded-lg p-1 hover:bg-emerald-500/20">
@@ -1396,16 +1392,16 @@ const AdminPage: React.FC = () => {
         )}
 
         {/* Navigation Tabs Bar */}
-        <div className="mb-6 flex overflow-x-auto pb-2 scrollbar-none gap-2 border-b border-slate-200/80 dark:border-white/10">
+        <div className="mb-6 flex overflow-x-auto pb-2 scrollbar-none gap-1.5 border-b border-[var(--border-subtle)]">
           {tabs.map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
                 activeTab === tab.id
-                  ? 'bg-[#123b36] text-white shadow-sm dark:bg-teal-400 dark:text-[#08241f]'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-white'
+                  ? 'bg-[var(--text-primary)] text-[var(--text-inverted)] shadow-[var(--shadow-xs)]'
+                  : 'text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
               }`}
             >
               {tab.icon}
@@ -1414,8 +1410,8 @@ const AdminPage: React.FC = () => {
                 <span
                   className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                     activeTab === tab.id
-                      ? 'bg-white/20 text-white dark:bg-black/20 dark:text-[#08241f]'
-                      : 'bg-slate-200 text-slate-700 dark:bg-white/10 dark:text-slate-300'
+                      ? 'bg-black/15 dark:bg-black/25 text-[var(--text-inverted)]'
+                      : 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)]'
                   }`}
                 >
                   {tab.badge}

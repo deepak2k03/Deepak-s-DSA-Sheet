@@ -314,7 +314,7 @@ export const AdminVisualizersTab: React.FC<AdminVisualizersTabProps> = ({
                 : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
             }`}
           >
-            <UploadCloud size={22} className={r2Loading ? 'animate-pulse' : ''} />
+            <UploadCloud size={22} />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -400,7 +400,7 @@ export const AdminVisualizersTab: React.FC<AdminVisualizersTabProps> = ({
             <button
               type="button"
               onClick={() => openCreateVisualizer()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#123b36] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#0b2d29] dark:bg-teal-400 dark:text-[#08241f] dark:hover:bg-teal-300 shadow-sm"
+              className="button-primary !px-4 !py-2 text-xs"
             >
               <Plus size={15} />
               <span>

@@ -6,10 +6,10 @@ import {
   ExternalLink,
   Eye,
   FileText,
+  Flame,
   Loader2,
   Play,
   Save,
-  Sparkles,
   Target,
 } from 'lucide-react';
 import { Input, TextArea, Select } from './AdminUIPrimitives';
@@ -66,8 +66,8 @@ export const AdminPOTDTab: React.FC<AdminPOTDTabProps> = ({
     <section className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-black text-[var(--text-primary)] flex items-center gap-2.5">
-            <Sparkles className="text-emerald-500" size={24} />
+          <h1 className="text-2xl font-bold text-[var(--text-primary)] flex items-center gap-2.5">
+            <Flame className="text-amber-500" size={22} />
             Problem of the Day Control Center
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
@@ -192,26 +192,25 @@ export const AdminPOTDTab: React.FC<AdminPOTDTabProps> = ({
 
         {/* Right Column: Live Card Preview Matching /potd */}
         <div className="space-y-6">
-          <div className="surface rounded-3xl p-6">
-            <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100 dark:border-white/10">
+          <div className="surface rounded-2xl p-6">
+            <div className="flex items-center justify-between mb-4 pb-3 border-b border-[var(--border-subtle)]">
               <div>
-                <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Eye size={18} className="text-teal-500" />
+                <h2 className="text-lg font-bold text-[var(--text-primary)] flex items-center gap-2">
+                  <Eye size={18} className="text-[var(--text-secondary)]" />
                   Live Student Card Preview
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Real-time visualization of what students see on /potd
+                <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                  Real-time preview of what learners see on /potd
                 </p>
               </div>
 
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-400">
-                <Sparkles size={12} />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
                 Live Preview
               </span>
             </div>
 
             {/* Card mockup */}
-            <div className="rounded-2xl border border-white/10 bg-[#090d0b] p-6 text-white shadow-2xl relative">
+            <div className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-base)] p-6 text-[var(--text-primary)] shadow-[var(--shadow-sm)] relative">
               <div className="grid grid-cols-1 lg:grid-cols-[1fr_240px] gap-6 items-stretch">
                 {/* Left: badges + title + description */}
                 <div className="flex flex-col justify-between">
@@ -220,17 +219,17 @@ export const AdminPOTDTab: React.FC<AdminPOTDTabProps> = ({
                       <span
                         className={`inline-flex items-center justify-center rounded-lg border px-2.5 py-0.5 text-xs font-semibold ${
                           selectedPotdProblem?.difficulty === 'Hard'
-                            ? 'text-rose-400 bg-rose-950/50 border-rose-800/60'
+                            ? 'text-rose-600 bg-rose-500/10 border-rose-500/25 dark:text-rose-400'
                             : selectedPotdProblem?.difficulty === 'Medium'
-                            ? 'text-amber-400 bg-amber-950/50 border-amber-800/60'
-                            : 'text-emerald-400 bg-emerald-950/50 border-emerald-800/60'
+                            ? 'text-amber-600 bg-amber-500/10 border-amber-500/25 dark:text-amber-400'
+                            : 'text-emerald-600 bg-emerald-500/10 border-emerald-500/25 dark:text-emerald-400'
                         }`}
                       >
                         {selectedPotdProblem?.difficulty || 'Medium'}
                       </span>
 
-                      <span className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-xs font-medium text-slate-300">
-                        <Calendar size={12} className="text-slate-400" />
+                      <span className="flex items-center gap-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-secondary)]">
+                        <Calendar size={12} className="text-[var(--text-muted)]" />
                         {new Date(potdScheduledDate + 'T00:00:00').toLocaleDateString('en-US', {
                           day: 'numeric',
                           month: 'long',
@@ -238,7 +237,7 @@ export const AdminPOTDTab: React.FC<AdminPOTDTabProps> = ({
                         })}
                       </span>
 
-                      <span className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-xs font-semibold tracking-wider text-slate-400 uppercase">
+                      <span className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-xs font-semibold tracking-wider text-[var(--text-muted)] uppercase">
                         {(potdCustomFocusArea || selectedPotdProblem?.topic || 'GENERAL')
                           .trim()
                           .toUpperCase()
@@ -246,49 +245,49 @@ export const AdminPOTDTab: React.FC<AdminPOTDTabProps> = ({
                       </span>
                     </div>
 
-                    <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white mb-2">
+                    <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--text-primary)] mb-2">
                       {selectedPotdProblem
                         ? `#${(selectedPotdProblem as any).problemNumber || selectedPotdProblem.id} ${selectedPotdProblem.title}`
                         : 'Select a problem from the dropdown'}
                     </h3>
 
-                    <p className="text-slate-400 text-xs sm:text-sm leading-relaxed">
+                    <p className="text-[var(--text-secondary)] text-xs sm:text-sm leading-relaxed">
                       {potdCustomDescription ||
-                        'Set aside a focused block, understand the pattern, then solve it cleanly. The aim is durable thinking—not just another checkmark.'}
+                        'Set aside a focused block, understand the pattern, then solve it cleanly.'}
                     </p>
                   </div>
 
-                  <div className="mt-6 pt-4 border-t border-white/[0.06] flex flex-wrap gap-2">
+                  <div className="mt-6 pt-4 border-t border-[var(--border-subtle)] flex flex-wrap gap-2">
                     <button
                       type="button"
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-white pointer-events-none"
+                      className="button-secondary !py-1.5 !px-3 text-xs pointer-events-none"
                     >
-                      <Play size={11} className="fill-current text-white" />
+                      <Play size={11} className="fill-current" />
                       <span>Tutorial</span>
                     </button>
                     <button
                       type="button"
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-white pointer-events-none"
+                      className="button-secondary !py-1.5 !px-3 text-xs pointer-events-none"
                     >
-                      <Code2 size={13} className="text-white" />
+                      <Code2 size={13} />
                       <span>Code</span>
                     </button>
                   </div>
                 </div>
 
                 {/* Right: metadata sidebar */}
-                <div className="border-t lg:border-t-0 lg:border-l border-white/10 pt-4 lg:pt-0 lg:pl-6 flex flex-col justify-between gap-4">
+                <div className="border-t lg:border-t-0 lg:border-l border-[var(--border-subtle)] pt-4 lg:pt-0 lg:pl-6 flex flex-col justify-between gap-4">
                   <div className="space-y-4">
                     {/* Focus Area */}
                     <div className="flex items-center gap-3">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/[0.04] border border-white/10 text-slate-300">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-default)] text-[var(--text-secondary)]">
                         <Target size={16} />
                       </div>
                       <div>
-                        <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
                           FOCUS AREA
                         </p>
-                        <p className="text-xs font-bold text-white mt-0.5">
+                        <p className="text-xs font-bold text-[var(--text-primary)] mt-0.5">
                           {potdCustomFocusArea || selectedPotdProblem?.topic || 'General Practice'}
                         </p>
                       </div>
@@ -296,20 +295,20 @@ export const AdminPOTDTab: React.FC<AdminPOTDTabProps> = ({
 
                     {/* Difficulty */}
                     <div className="flex items-center gap-3">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/[0.04] border border-white/10 text-slate-300">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-default)] text-[var(--text-secondary)]">
                         <BarChart2 size={16} />
                       </div>
                       <div>
-                        <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
                           DIFFICULTY
                         </p>
                         <p
                           className={`text-xs font-bold mt-0.5 ${
                             selectedPotdProblem?.difficulty === 'Hard'
-                              ? 'text-rose-400'
+                              ? 'text-rose-600 dark:text-rose-400'
                               : selectedPotdProblem?.difficulty === 'Medium'
-                              ? 'text-amber-400'
-                              : 'text-emerald-400'
+                              ? 'text-amber-600 dark:text-amber-400'
+                              : 'text-emerald-600 dark:text-emerald-400'
                           }`}
                         >
                           {selectedPotdProblem?.difficulty || 'Medium'}
@@ -319,14 +318,14 @@ export const AdminPOTDTab: React.FC<AdminPOTDTabProps> = ({
 
                     {/* Estimated Time */}
                     <div className="flex items-center gap-3">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/[0.04] border border-white/10 text-slate-300">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-default)] text-[var(--text-secondary)]">
                         <FileText size={16} />
                       </div>
                       <div>
-                        <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
                           ESTIMATED TIME
                         </p>
-                        <p className="text-xs font-bold text-white mt-0.5">
+                        <p className="text-xs font-bold text-[var(--text-primary)] mt-0.5">
                           {potdCustomEstimatedTime ||
                             (selectedPotdProblem?.difficulty === 'Hard'
                               ? '45–60 minutes'
@@ -339,9 +338,9 @@ export const AdminPOTDTab: React.FC<AdminPOTDTabProps> = ({
                   </div>
 
                   <div className="pt-2">
-                    <span className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-white text-black font-bold text-xs py-2 px-3 shadow-sm pointer-events-none">
+                    <span className="button-primary w-full !py-2 !px-3 text-xs pointer-events-none">
                       <span>Solve on platform</span>
-                      <ExternalLink size={12} className="text-black" />
+                      <ExternalLink size={12} />
                     </span>
                   </div>
                 </div>

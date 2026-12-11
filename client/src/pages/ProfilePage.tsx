@@ -9,7 +9,7 @@ import {
   Search,
   X,
   ExternalLink,
-  Sparkles,
+  PlayCircle,
   FileCode,
   Layers,
   BookOpen,
@@ -23,6 +23,7 @@ import Footer from '../components/Footer';
 import { apiUrl } from '../config';
 import { fetchPublicTopics } from '../utils/topicApi';
 import { getCanonicalTopicSlug } from '../utils/topics';
+import { buildMonthwiseHeatmap, getHeatmapIntensityLevel } from '../utils/heatmap';
 import { type TopicDefinition } from '../data/topics';
 
 interface Problem {
@@ -47,13 +48,6 @@ interface UserData {
   role?: string;
 }
 
-interface HeatmapDay {
-  date: Date;
-  key: string;
-  count: number;
-  month: number;
-}
-
 const difficultyStyle: Record<string, string> = { 
   Easy: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20', 
   Medium: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20', 
@@ -75,6 +69,7 @@ const ProfilePage: React.FC = () => {
   const [problemSearch, setProblemSearch] = useState('');
   const [difficultyFilter, setDifficultyFilter] = useState<'All' | 'Easy' | 'Medium' | 'Hard'>('All');
   const [problemPage, setProblemPage] = useState(1);
+  const [heatmapYear, setHeatmapYear] = useState<'rolling' | number>('rolling');
 
   useEffect(() => {
     let isMounted = true;
@@ -158,143 +153,17 @@ const ProfilePage: React.FC = () => {
       return null;
     }
 
-    const toDateKey = (date: Date) => {
-      const year = date.getFullYear();
-      const month = String(date.getMonth() + 1).padStart(2, '0');
-      const day = String(date.getDate()).padStart(2, '0');
-      return `${year}-${month}-${day}`;
-    };
-
-    const solvedHistory = Array.isArray(user.solvedHistory) ? user.solvedHistory : [];
-    const countsByDay = new Map<string, number>();
-    solvedHistory.forEach((entry) => {
-      if (!entry?.solvedAt) return;
-      const solvedDate = new Date(entry.solvedAt);
-      const dayKey = toDateKey(solvedDate);
-      countsByDay.set(dayKey, (countsByDay.get(dayKey) || 0) + 1);
-    });
-
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    // Calculate 52 weeks ago
-    const startDate = new Date(today);
-    startDate.setDate(today.getDate() - (52 * 7) + 1);
-    while (startDate.getDay() !== 0) {
-      startDate.setDate(startDate.getDate() - 1);
-    }
-
-    const weeks: HeatmapDay[][] = [];
-    let currentWeek: HeatmapDay[] = [];
-    let currentDate = new Date(startDate);
-
-    while (currentDate <= today) {
-      const key = toDateKey(currentDate);
-      currentWeek.push({
-        date: new Date(currentDate),
-        key,
-        count: countsByDay.get(key) || 0,
-        month: currentDate.getMonth(),
-      });
-
-      if (currentDate.getDay() === 6) {
-        weeks.push(currentWeek);
-        currentWeek = [];
-      }
-      currentDate.setDate(currentDate.getDate() + 1);
-    }
-
-    if (currentWeek.length > 0) {
-      while (currentWeek.length < 7) {
-        const nextDate = new Date(currentWeek[currentWeek.length - 1].date);
-        nextDate.setDate(nextDate.getDate() + 1);
-        currentWeek.push({
-          date: nextDate,
-          key: toDateKey(nextDate),
-          count: 0,
-          month: nextDate.getMonth()
-        });
-      }
-      weeks.push(currentWeek);
-    }
-
-    const monthLabels: { label: string; index: number }[] = [];
-    let lastMonth = -1;
-    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    
-    weeks.forEach((week, index) => {
-      const month = week[0].month;
-      if (month !== lastMonth) {
-        if (index > 0 || week[0].date.getDate() <= 14) {
-          monthLabels.push({ label: monthNames[month], index });
-        }
-        lastMonth = month;
-      }
-    });
-
-    let currentStreak = 0;
-    let maxStreak = 0;
-    let streakDate = new Date(today);
-
-    while (true) {
-       const key = toDateKey(streakDate);
-       if ((countsByDay.get(key) || 0) > 0) {
-          currentStreak++;
-          streakDate.setDate(streakDate.getDate() - 1);
-       } else {
-           if (currentStreak === 0 && streakDate.getTime() === today.getTime()) {
-                const yesterday = new Date(today);
-                yesterday.setDate(yesterday.getDate() - 1);
-                const yKey = toDateKey(yesterday);
-                if ((countsByDay.get(yKey) || 0) > 0) {
-                    currentStreak++;
-                    streakDate = yesterday;
-                    streakDate.setDate(streakDate.getDate() - 1);
-                    continue;
-                }
-           }
-           break;
-       }
-    }
-
-    const sortedDates = Array.from(countsByDay.keys()).sort();
-    let tempStreak = 0;
-    let previousDate: Date | null = null;
-
-    for (const dateStr of sortedDates) {
-         const d = new Date(dateStr);
-         if (!previousDate) {
-             tempStreak = 1;
-         } else {
-             const diffTime = Math.abs(d.getTime() - previousDate.getTime());
-             const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)); 
-             if (diffDays === 1) {
-                 tempStreak++;
-             } else {
-                 tempStreak = 1;
-             }
-         }
-         if (tempStreak > maxStreak) {
-             maxStreak = tempStreak;
-         }
-         previousDate = d;
-    }
-
-    return {
-      weeks,
-      monthLabels,
-      currentStreak,
-      maxStreak,
-      countsByDay
-    };
-  }, [user]);
+    return buildMonthwiseHeatmap(user.solvedHistory || [], { year: heatmapYear });
+  }, [user, heatmapYear]);
 
   const getColorClass = (count: number, isFuture: boolean) => {
-    if (isFuture) return 'bg-transparent';
-    if (count === 0) return 'bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)]';
-    if (count <= 2) return 'bg-[var(--text-primary)] opacity-40 border border-[var(--bg-base)]';
-    if (count <= 4) return 'bg-[var(--text-primary)] opacity-70 border border-[var(--bg-base)]';
-    return 'bg-[var(--text-primary)] border border-[var(--bg-base)]';
+    const level = getHeatmapIntensityLevel(count, isFuture);
+    if (level === -1) return 'bg-transparent';
+    if (level === 0) return 'bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)]';
+    if (level === 1) return 'bg-emerald-500/25 border border-emerald-500/25 dark:bg-emerald-500/30';
+    if (level === 2) return 'bg-emerald-500/50 border border-emerald-500/30 dark:bg-emerald-500/55';
+    if (level === 3) return 'bg-emerald-500/75 border border-emerald-500/40 dark:bg-emerald-400/80';
+    return 'bg-emerald-600 border border-emerald-700/40 dark:bg-emerald-400 dark:border-emerald-300/40';
   };
 
   const difficultyStats = useMemo(() => {
@@ -480,7 +349,7 @@ const ProfilePage: React.FC = () => {
         <div className="mb-8 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-6 sm:p-8 shadow-[var(--shadow-sm)]">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
             <div className="flex items-center gap-5">
-              <div className="h-16 w-16 sm:h-20 sm:w-20 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center text-2xl sm:text-3xl font-bold uppercase tracking-wider shadow-md shrink-0">
+              <div className="h-16 w-16 sm:h-20 sm:w-20 rounded-2xl bg-emerald-600 dark:bg-emerald-500 text-white flex items-center justify-center text-2xl sm:text-3xl font-bold uppercase tracking-wider shrink-0">
                 {user.username.charAt(0)}
               </div>
               <div className="min-w-0">
@@ -527,10 +396,10 @@ const ProfilePage: React.FC = () => {
         {/* ========================================================= */}
         {/* 2. TOP DASHBOARD GRID: STATS (4 cols) + HEATMAP (8 cols) */}
         {/* ========================================================= */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-8">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 mb-8">
           
           {/* Solved Progress & Difficulty Breakdown Card (col-span-4) */}
-          <section className="lg:col-span-4 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-sm)] flex flex-col justify-between">
+          <section className="xl:col-span-4 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-sm)] flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between pb-5 border-b border-[var(--border-subtle)] mb-5">
                 <div className="flex items-center gap-3">
@@ -602,7 +471,7 @@ const ProfilePage: React.FC = () => {
 
           {/* Activity Heatmap & Streaks Card (col-span-8) */}
           {heatmapData && (
-            <section className="lg:col-span-8 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-sm)] flex flex-col justify-between">
+            <section className="xl:col-span-8 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 sm:p-6 shadow-[var(--shadow-sm)] flex flex-col justify-between">
               <div>
                 <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
                   <div>
@@ -610,55 +479,97 @@ const ProfilePage: React.FC = () => {
                       <Calendar size={18} className="text-emerald-500" /> Activity History
                     </h2>
                     <p className="text-xs text-[var(--text-muted)] mt-0.5">
-                      Daily problem submissions over the past 52 weeks
+                      {heatmapYear === 'rolling'
+                        ? 'Month-by-month submissions over the past 12 months'
+                        : `Month-by-month submissions in ${heatmapYear}`}
                     </p>
                   </div>
-                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 py-1 text-xs font-semibold text-[var(--text-primary)]">
-                    {user.solvedProblems.length} submissions in past year
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 py-1 text-xs font-semibold text-[var(--text-primary)]">
+                      {heatmapData.totalSubmissions} submissions · {heatmapData.activeDays} active days
+                    </div>
+                    {heatmapData.availableYears.length > 1 && (
+                      <select
+                        aria-label="Select activity year"
+                        value={heatmapYear}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setHeatmapYear(val === 'rolling' ? 'rolling' : Number(val));
+                        }}
+                        className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] outline-none focus:border-[var(--text-primary)]"
+                      >
+                        <option value="rolling">Past 12 months</option>
+                        {heatmapData.availableYears.map((yr) => (
+                          <option key={yr} value={yr}>
+                            {yr}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </div>
                 </div>
 
-                <div className="overflow-x-auto pb-2">
-                  <div className="min-w-max flex gap-2">
+                <div className="overflow-x-auto no-scrollbar pb-1">
+                  <div className="w-full min-w-[670px] flex items-start gap-2">
                     {/* Weekday Labels */}
-                    <div className="flex flex-col gap-[3px] text-[10px] font-medium text-[var(--text-muted)] mt-[26px]">
-                      <div className="h-3 flex items-center justify-end pr-1">Sun</div>
-                      <div className="h-3 flex items-center justify-end pr-1">Mon</div>
-                      <div className="h-3 flex items-center justify-end pr-1">Tue</div>
-                      <div className="h-3 flex items-center justify-end pr-1">Wed</div>
-                      <div className="h-3 flex items-center justify-end pr-1">Thu</div>
-                      <div className="h-3 flex items-center justify-end pr-1">Fri</div>
-                      <div className="h-3 flex items-center justify-end pr-1">Sat</div>
+                    <div className="flex flex-col gap-[2px] text-[9px] font-medium text-[var(--text-muted)] pr-1 shrink-0 select-none">
+                      {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((dayLabel, idx) => (
+                        <div key={dayLabel} className="h-[9px] flex items-center justify-end leading-none">
+                          {idx % 2 === 1 ? dayLabel : ''}
+                        </div>
+                      ))}
                     </div>
 
-                    <div>
-                      <div className="relative flex h-5 mb-1.5 text-[10px] font-medium text-[var(--text-muted)]">
-                        {heatmapData.monthLabels.map(m => (
-                          <div 
-                            key={m.index} 
-                            className="absolute"
-                            style={{ left: `${m.index * 15}px` }}
+                    {/* Separated Month Blocks */}
+                    <div className="flex-1 min-w-0 flex items-start justify-between gap-1.5">
+                      {heatmapData.months.map((monthBlock) => (
+                        <div key={monthBlock.key} className="flex flex-col items-center shrink-0">
+                          <div className="flex gap-[2px]">
+                            {monthBlock.weeks.map((week, weekIdx) => (
+                              <div key={`${monthBlock.key}-w-${weekIdx}`} className="flex flex-col gap-[2px]">
+                                {week.map((day, dayIdx) => {
+                                  if (!day) {
+                                    return (
+                                      <div
+                                        key={`${monthBlock.key}-empty-${weekIdx}-${dayIdx}`}
+                                        className="w-[9px] h-[9px] bg-transparent"
+                                        aria-hidden="true"
+                                      />
+                                    );
+                                  }
+
+                                  return (
+                                    <div
+                                      key={day.key}
+                                      className={`w-[9px] h-[9px] rounded-[2px] ${getColorClass(day.count, day.isFuture)} ${
+                                        day.isFuture ? '' : 'transition-transform hover:scale-125 cursor-pointer'
+                                      }`}
+                                      title={
+                                        day.isFuture
+                                          ? undefined
+                                          : `${day.count} ${day.count === 1 ? 'submission' : 'submissions'} on ${day.date.toLocaleDateString('en-US', {
+                                              month: 'short',
+                                              day: 'numeric',
+                                              year: 'numeric',
+                                            })}`
+                                      }
+                                    />
+                                  );
+                                })}
+                              </div>
+                            ))}
+                          </div>
+                          <span
+                            className="mt-2 text-[10px] font-medium text-[var(--text-muted)] select-none"
+                            title={`${monthBlock.label}: ${monthBlock.totalSubmissions} ${
+                              monthBlock.totalSubmissions === 1 ? 'submission' : 'submissions'
+                            }`}
                           >
-                            {m.label}
-                          </div>
-                        ))}
-                      </div>
-                      <div className="flex gap-[3px]">
-                        {heatmapData.weeks.map((week, i) => (
-                          <div key={i} className="flex flex-col gap-[3px]">
-                            {week.map((day) => {
-                              const isFuture = day.date > new Date();
-                              return (
-                                <div 
-                                  key={day.key} 
-                                  className={`w-3 h-3 rounded-[2px] ${getColorClass(day.count, isFuture)} ${!isFuture && 'transition-transform hover:scale-125 cursor-pointer'}`}
-                                  title={isFuture ? undefined : `${day.count} submissions on ${day.date.toDateString()}`}
-                                />
-                              );
-                            })}
-                          </div>
-                        ))}
-                      </div>
+                            {monthBlock.shortLabel}
+                          </span>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 </div>
@@ -684,9 +595,9 @@ const ProfilePage: React.FC = () => {
                 </div>
                 <div className="flex items-center gap-1.5 text-[10px] font-medium text-[var(--text-muted)]">
                   Less
-                  <div className="flex gap-[3px]">
-                    {[0, 1, 3, 5].map(c => (
-                      <div key={c} className={`w-3 h-3 rounded-[2px] ${getColorClass(c, false)}`} />
+                  <div className="flex gap-[2.5px]">
+                    {[0, 1, 2, 4, 6].map((c) => (
+                      <div key={c} className={`w-[9px] h-[9px] rounded-[2px] ${getColorClass(c, false)}`} />
                     ))}
                   </div>
                   More
@@ -746,9 +657,9 @@ const ProfilePage: React.FC = () => {
                 }`}
               >
                 <span>{topic.name}</span>
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+                <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${
                   selectedTopicSlug === topic.slug
-                    ? 'bg-white/20 text-white'
+                    ? 'bg-black/15 dark:bg-black/25 text-[var(--text-inverted)]'
                     : 'bg-[var(--bg-surface-muted)] text-[var(--text-muted)]'
                 }`}>
                   {topic.solved}
@@ -802,8 +713,8 @@ const ProfilePage: React.FC = () => {
                   type="button"
                   onClick={() => setSelectedTopicSlug('all')}
                   className={`w-full text-left p-2.5 rounded-xl border transition flex items-center justify-between ${
-                    selectedTopicSlug === 'all'
-                      ? 'bg-[var(--bg-surface)] border-[var(--border-strong)] shadow-xs ring-1 ring-[var(--text-primary)]/20'
+                      selectedTopicSlug === 'all'
+                      ? 'bg-[var(--bg-surface)] border-[var(--border-strong)] shadow-[var(--shadow-xs)]'
                       : 'border-transparent hover:bg-[var(--bg-surface)] text-[var(--text-secondary)]'
                   }`}
                 >
@@ -1000,8 +911,8 @@ const ProfilePage: React.FC = () => {
                             </div>
 
                             {problem.hasVisualizer && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-teal-500/10 text-teal-700 dark:text-teal-300 border border-teal-500/20 px-2 py-0.2 text-[9px] font-bold">
-                                <Sparkles size={10} />
+                              <span className="inline-flex items-center gap-1 rounded-full bg-teal-500/10 text-teal-700 dark:text-teal-300 border border-teal-500/20 px-2 py-0.5 text-[10px] font-semibold">
+                                <PlayCircle size={10} />
                                 Visualizer
                               </span>
                             )}
@@ -1041,7 +952,7 @@ const ProfilePage: React.FC = () => {
                                 className="inline-flex items-center gap-1 rounded-lg border border-teal-500/30 bg-teal-500/10 px-2 py-1 text-[11px] font-semibold text-teal-700 dark:text-teal-300 hover:bg-teal-500/20 transition"
                                 title="Open Interactive Visualizer"
                               >
-                                <Sparkles size={11} />
+                                <PlayCircle size={11} />
                                 <span>Animate</span>
                               </Link>
                             )}

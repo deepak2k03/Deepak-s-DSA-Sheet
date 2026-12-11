@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, BarChart3, BookOpen, Flame, Heart, Layers, Sparkles, Trophy } from 'lucide-react';
+import { ArrowRight, BarChart3, BookOpen, Flame, Heart, Layers, Trophy } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { apiUrl } from '../config';
 import { defaultTopics } from '../data/topics';
@@ -84,7 +84,7 @@ const HomePage: React.FC = () => {
           <div className="relative z-20 flex flex-col items-center lg:items-start text-center lg:text-left pt-2 sm:pt-4 lg:pt-5 xl:pt-6 pl-0 sm:pl-2 lg:pl-6 xl:pl-8 2xl:pl-10 pointer-events-auto w-full max-w-full">
             <h1 className="text-3xl sm:text-5xl lg:text-6xl xl:text-7xl font-extrabold leading-[1.15] tracking-tight text-[var(--text-primary)] break-words max-w-full text-center lg:text-left">
               Practice with direction. <br className="hidden sm:inline" />
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-600 to-teal-500 dark:from-emerald-400 dark:to-teal-300">
+              <span className="text-emerald-600 dark:text-emerald-400">
                 Improve with intent.
               </span>
             </h1>
@@ -99,17 +99,17 @@ const HomePage: React.FC = () => {
                 <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" />
               </Link>
               <Link to="/potd" className="button-secondary group justify-center text-center whitespace-nowrap shrink-0 !px-3.5 !py-2.5 text-xs sm:text-sm md:text-base">
-                <Flame size={16} className="text-orange-500 transition-transform group-hover:scale-110" /> 
+                <Flame size={16} className="text-orange-500" /> 
                 Today's challenge
               </Link>
               <Link to="/support" className="col-span-2 lg:col-span-1 button-secondary group border-dashed justify-center text-center whitespace-nowrap shrink-0 !px-3.5 !py-2.5 hover:border-rose-300 hover:text-rose-600 dark:hover:border-rose-800 dark:hover:text-rose-400 transition-colors text-xs sm:text-sm md:text-base">
-                <Heart size={16} className="text-rose-500 transition-transform group-hover:scale-110" /> 
+                <Heart size={16} className="text-rose-500" /> 
                 Support the creator
               </Link>
             </div>
             
             <div className="mt-6 sm:mt-8 lg:mt-12 inline-flex items-center justify-center lg:justify-start gap-2.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-surface)] px-4 py-2 shadow-[var(--shadow-xs)]">
-              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+              <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" />
               <p className="text-xs sm:text-sm font-medium text-[var(--text-secondary)]">
                 Join <span className="font-bold text-[var(--text-primary)]">{stats.activeUsers || '400+'}</span> active learners today
               </p>
@@ -118,8 +118,6 @@ const HomePage: React.FC = () => {
           
           {/* Right Column (Visual) */}
           <div className="relative z-10 w-full lg:translate-x-5 xl:translate-x-8 2xl:translate-x-10 mt-6 sm:mt-8 lg:mt-0 flex flex-col items-center">
-             <div className="absolute inset-4 bg-gradient-to-tr from-emerald-500/15 to-teal-500/10 blur-2xl opacity-30 dark:opacity-15 rounded-[40px] z-0 pointer-events-none"></div>
-             
              <div className="relative z-10 w-full flex items-center justify-center overflow-visible">
                 <DSAConquestAnimation />
              </div>
@@ -128,52 +126,52 @@ const HomePage: React.FC = () => {
              <div className="w-full flex items-center justify-center z-20 mt-3 sm:mt-4 lg:mt-5 px-2">
                <div className="grid grid-cols-2 sm:flex sm:flex-row items-center justify-center gap-2.5 sm:gap-3.5 max-w-full">
                  {/* Card 1: Problems */}
-                 <div className="flex items-center gap-3 sm:gap-3.5 px-4 py-2.5 sm:px-5 sm:py-3.5 rounded-2xl border border-[var(--border-subtle)] dark:border-emerald-500/20 bg-[var(--bg-surface)]/90 dark:bg-black/60 backdrop-blur-md shadow-sm hover:border-emerald-500/50 hover:bg-[var(--bg-surface-hover)] transition-all">
-                   <BookOpen size={24} className="text-emerald-600 dark:text-emerald-400 shrink-0 stroke-[2.2]" />
+                 <div className="flex items-center gap-3 sm:gap-3.5 px-4 py-2.5 sm:px-5 sm:py-3.5 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-[var(--shadow-xs)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] transition-colors">
+                   <BookOpen size={22} className="text-emerald-600 dark:text-emerald-400 shrink-0 stroke-[2]" />
                    <div className="text-left min-w-0">
-                     <p className="font-extrabold text-sm sm:text-base text-[var(--text-primary)] leading-tight tracking-tight whitespace-nowrap">
+                     <p className="font-bold text-sm sm:text-base text-[var(--text-primary)] leading-tight tracking-tight whitespace-nowrap">
                        {stats.totalProblems > 0 ? `${stats.totalProblems}+` : '500+'}
                      </p>
-                     <p className="text-xs sm:text-sm text-[var(--text-secondary)] dark:text-zinc-400 leading-tight mt-0.5 whitespace-nowrap">
+                     <p className="text-xs sm:text-sm text-[var(--text-muted)] leading-tight mt-0.5 whitespace-nowrap">
                        Problems
                      </p>
                    </div>
                  </div>
 
                  {/* Card 2: Topics */}
-                 <div className="flex items-center gap-3 sm:gap-3.5 px-4 py-2.5 sm:px-5 sm:py-3.5 rounded-2xl border border-[var(--border-subtle)] dark:border-emerald-500/20 bg-[var(--bg-surface)]/90 dark:bg-black/60 backdrop-blur-md shadow-sm hover:border-emerald-500/50 hover:bg-[var(--bg-surface-hover)] transition-all">
-                   <Layers size={24} className="text-emerald-600 dark:text-emerald-400 shrink-0 stroke-[2.2]" />
+                 <div className="flex items-center gap-3 sm:gap-3.5 px-4 py-2.5 sm:px-5 sm:py-3.5 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-[var(--shadow-xs)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] transition-colors">
+                   <Layers size={22} className="text-emerald-600 dark:text-emerald-400 shrink-0 stroke-[2]" />
                    <div className="text-left min-w-0">
-                     <p className="font-extrabold text-sm sm:text-base text-[var(--text-primary)] leading-tight tracking-tight whitespace-nowrap">
+                     <p className="font-bold text-sm sm:text-base text-[var(--text-primary)] leading-tight tracking-tight whitespace-nowrap">
                        {stats.topicsCount > 0 ? `${stats.topicsCount}+` : '20+'}
                      </p>
-                     <p className="text-xs sm:text-sm text-[var(--text-secondary)] dark:text-zinc-400 leading-tight mt-0.5 whitespace-nowrap">
+                     <p className="text-xs sm:text-sm text-[var(--text-muted)] leading-tight mt-0.5 whitespace-nowrap">
                        Topics
                      </p>
                    </div>
                  </div>
 
                  {/* Card 3: Pattern-based Learning */}
-                 <div className="flex items-center gap-3 sm:gap-3.5 px-4 py-2.5 sm:px-5 sm:py-3.5 rounded-2xl border border-[var(--border-subtle)] dark:border-emerald-500/20 bg-[var(--bg-surface)]/90 dark:bg-black/60 backdrop-blur-md shadow-sm hover:border-emerald-500/50 hover:bg-[var(--bg-surface-hover)] transition-all">
-                   <TargetIcon className="w-6 h-6 text-emerald-600 dark:text-emerald-400 shrink-0 stroke-[2.2]" />
+                 <div className="flex items-center gap-3 sm:gap-3.5 px-4 py-2.5 sm:px-5 sm:py-3.5 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-[var(--shadow-xs)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] transition-colors">
+                   <TargetIcon className="w-[22px] h-[22px] text-emerald-600 dark:text-emerald-400 shrink-0 stroke-[2]" />
                    <div className="text-left min-w-0">
-                     <p className="font-extrabold text-sm sm:text-base text-[var(--text-primary)] leading-tight tracking-tight whitespace-nowrap">
+                     <p className="font-bold text-sm sm:text-base text-[var(--text-primary)] leading-tight tracking-tight whitespace-nowrap">
                        Pattern-based
                      </p>
-                     <p className="text-xs sm:text-sm text-[var(--text-secondary)] dark:text-zinc-400 leading-tight mt-0.5 whitespace-nowrap">
+                     <p className="text-xs sm:text-sm text-[var(--text-muted)] leading-tight mt-0.5 whitespace-nowrap">
                        Learning
                      </p>
                    </div>
                  </div>
 
                  {/* Card 4: Progress Tracking */}
-                 <div className="flex items-center gap-3 sm:gap-3.5 px-4 py-2.5 sm:px-5 sm:py-3.5 rounded-2xl border border-[var(--border-subtle)] dark:border-emerald-500/20 bg-[var(--bg-surface)]/90 dark:bg-black/60 backdrop-blur-md shadow-sm hover:border-emerald-500/50 hover:bg-[var(--bg-surface-hover)] transition-all">
-                   <AscendingBarsIcon className="w-6 h-6 text-emerald-600 dark:text-emerald-400 shrink-0 stroke-[2.4]" />
+                 <div className="flex items-center gap-3 sm:gap-3.5 px-4 py-2.5 sm:px-5 sm:py-3.5 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-[var(--shadow-xs)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)] transition-colors">
+                   <AscendingBarsIcon className="w-[22px] h-[22px] text-emerald-600 dark:text-emerald-400 shrink-0 stroke-[2.2]" />
                    <div className="text-left min-w-0">
-                     <p className="font-extrabold text-sm sm:text-base text-[var(--text-primary)] leading-tight tracking-tight whitespace-nowrap">
+                     <p className="font-bold text-sm sm:text-base text-[var(--text-primary)] leading-tight tracking-tight whitespace-nowrap">
                        Progress
                      </p>
-                     <p className="text-xs sm:text-sm text-[var(--text-secondary)] dark:text-zinc-400 leading-tight mt-0.5 whitespace-nowrap">
+                     <p className="text-xs sm:text-sm text-[var(--text-muted)] leading-tight mt-0.5 whitespace-nowrap">
                        Tracking
                      </p>
                    </div>
@@ -201,7 +199,7 @@ const HomePage: React.FC = () => {
                   idx > 0 ? 'md:border-l' : ''
                 }`}
               >
-                <p className="text-4xl font-extrabold tracking-tight text-[var(--text-primary)] transition-transform group-hover:scale-105">{value}</p>
+                <p className="text-4xl font-extrabold tracking-tight text-[var(--text-primary)]">{value}</p>
                 <p className="mt-3 text-xs font-semibold uppercase tracking-[0.2em] text-[var(--text-muted)]">{label}</p>
               </div>
             ))}
@@ -227,7 +225,7 @@ const HomePage: React.FC = () => {
             ] as const).map(([Icon, title, copy]) => {
               const I = Icon as typeof BookOpen;
               return (
-                <article key={String(title)} className="group flex flex-col rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-8 shadow-[var(--shadow-sm)] transition-all hover:-translate-y-1 hover:shadow-[var(--shadow-lg)] hover:border-[var(--border-strong)]">
+                <article key={String(title)} className="group flex flex-col rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-8 shadow-[var(--shadow-sm)] transition-colors hover:border-[var(--border-strong)]">
                   <div className="mb-6 inline-flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--bg-surface-muted)] border border-[var(--border-default)] text-[var(--text-primary)] transition-colors group-hover:bg-[var(--text-primary)] group-hover:text-[var(--text-inverted)]">
                     <I size={20} />
                   </div>

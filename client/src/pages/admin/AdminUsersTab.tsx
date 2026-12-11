@@ -154,8 +154,8 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                   <span
                     className={`rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${
                       user.role === 'admin'
-                        ? 'bg-[#dceee9] text-teal-800 dark:bg-teal-400/10 dark:text-teal-300'
-                        : 'bg-slate-100 text-slate-600 dark:bg-white/5 dark:text-slate-300'
+                        ? 'bg-emerald-500/10 text-emerald-700 border border-emerald-500/20 dark:text-emerald-300'
+                        : 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)]'
                     }`}
                   >
                     {user.role}
@@ -231,8 +231,8 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
               }}
               className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
                 userPageSize === size
-                  ? 'bg-[#123b36] text-white dark:bg-teal-400 dark:text-[#08241f]'
-                  : 'border border-slate-200/80 text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5'
+                  ? 'bg-[var(--text-primary)] text-[var(--text-inverted)]'
+                  : 'border border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)]'
               }`}
             >
               {size === 'all' ? 'All' : size}

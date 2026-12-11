@@ -7,7 +7,6 @@ import {
   Loader2,
   Plus,
   Save,
-  Sparkles,
   Youtube,
   PlayCircle,
   Link2,
@@ -394,18 +393,18 @@ export const AdminProblemsTab: React.FC<AdminProblemsTabProps> = ({
               setProblemTopicFilter('all');
               setProblemsPagination((p) => ({ ...p, page: 1 }));
             }}
-            className={`flex items-center justify-between rounded-2xl p-3 text-left transition ${
+            className={`flex items-center justify-between rounded-xl p-3 text-left transition ${
               !problemTopicFilter || problemTopicFilter === 'all'
-                ? 'bg-[#123b36] text-white shadow-md dark:bg-teal-400 dark:text-[#08241f]'
-                : 'border border-slate-200/80 bg-slate-50/80 text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-200 dark:hover:bg-white/5'
+                ? 'bg-[var(--text-primary)] text-[var(--text-inverted)] shadow-[var(--shadow-xs)]'
+                : 'border border-[var(--border-default)] bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)]'
             }`}
           >
             <div className="flex items-center gap-2.5">
               <div
-                className={`rounded-xl p-1.5 ${
+                className={`rounded-lg p-1.5 ${
                   !problemTopicFilter || problemTopicFilter === 'all'
-                    ? 'bg-white/20 text-white dark:bg-black/20 dark:text-black'
-                    : 'bg-teal-500/10 text-teal-600 dark:text-teal-400'
+                    ? 'bg-black/15 dark:bg-black/25 text-[var(--text-inverted)]'
+                    : 'bg-[var(--bg-surface)] text-[var(--text-primary)]'
                 }`}
               >
                 <Layers size={16} />
@@ -497,16 +496,16 @@ export const AdminProblemsTab: React.FC<AdminProblemsTabProps> = ({
                               }}
                               className={`flex flex-1 items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs transition ${
                                 isCurrentActive
-                                  ? 'bg-[#123b36] font-bold text-white shadow-sm dark:bg-teal-400 dark:text-[#08241f]'
-                                  : 'text-slate-700 hover:bg-slate-100/80 dark:text-slate-300 dark:hover:bg-white/5'
+                                  ? 'bg-[var(--text-primary)] font-bold text-[var(--text-inverted)] shadow-[var(--shadow-xs)]'
+                                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)]'
                               }`}
                             >
                               <div className="flex items-center gap-2 truncate pr-2">
                                 <span
                                   className={`${
                                     isCurrentActive
-                                      ? 'text-white dark:text-[#08241f]'
-                                      : 'text-slate-400 group-hover:text-teal-600 dark:group-hover:text-teal-400'
+                                      ? 'text-[var(--text-inverted)]'
+                                      : 'text-[var(--text-muted)] group-hover:text-[var(--text-primary)]'
                                   }`}
                                 >
                                   {getTopicIcon(t.iconKey, 14)}
@@ -547,7 +546,7 @@ export const AdminProblemsTab: React.FC<AdminProblemsTabProps> = ({
           <button
             type="button"
             onClick={() => handleOpenAddProblem()}
-            className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#123b36] px-4 py-3 text-xs font-bold text-white shadow-sm hover:bg-[#0b2d29] dark:bg-teal-400 dark:text-[#08241f] dark:hover:bg-teal-300 transition"
+            className="mt-2 button-primary w-full !py-3 text-xs"
           >
             <Plus size={15} />
             <span>Create New Problem</span>
@@ -555,11 +554,11 @@ export const AdminProblemsTab: React.FC<AdminProblemsTabProps> = ({
         </aside>
 
         {/* ===================== RIGHT COLUMN: SPACIOUS PROBLEM MANAGEMENT HUB ===================== */}
-        <div className="surface rounded-3xl p-6 flex flex-col gap-5 border border-slate-200/80 dark:border-white/10 shadow-sm min-w-0">
+        <div className="surface rounded-2xl p-6 flex flex-col gap-5 border border-[var(--border-default)] shadow-[var(--shadow-sm)] min-w-0">
           {/* Hero Banner: Currently Selected Topic Context */}
-          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between rounded-2xl border border-slate-200/70 bg-gradient-to-r from-slate-50/80 to-teal-500/[0.03] p-5 dark:border-white/10 dark:from-white/[0.02] dark:to-teal-500/[0.05]">
+          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-5">
             <div className="flex items-start gap-4">
-              <div className="rounded-2xl bg-[#dceee9] p-3.5 text-[#123b36] shadow-sm dark:bg-teal-400/10 dark:text-teal-300">
+              <div className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border-default)] p-3 text-[var(--text-primary)]">
                 {activeTopic ? getTopicIcon(activeTopic.iconKey, 24) : <Layers size={24} />}
               </div>
               <div>
@@ -587,7 +586,7 @@ export const AdminProblemsTab: React.FC<AdminProblemsTabProps> = ({
               <button
                 type="button"
                 onClick={() => handleOpenAddProblem()}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#123b36] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#0b2d29] dark:bg-teal-400 dark:text-[#08241f] dark:hover:bg-teal-300 transition"
+                className="button-primary !px-4 !py-2.5 text-xs"
               >
                 <Plus size={15} />
                 <span>Add Problem</span>
@@ -844,11 +843,11 @@ export const AdminProblemsTab: React.FC<AdminProblemsTabProps> = ({
                           if (visSlug) {
                             return (
                               <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 border border-amber-500/30 px-2.5 py-1 text-[11px] font-bold text-amber-700 dark:text-amber-300">
-                                <Sparkles size={12} className="text-amber-500" />
+                                <PlayCircle size={12} className="text-amber-500" />
                                 <span>Visualizer: {visSlug}</span>
                                 {linkedVis && (
                                   <span
-                                    className={`rounded-full px-1.5 py-0.2 text-[9px] font-bold uppercase tracking-wide ${
+                                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
                                       linkedVis.status === 'available'
                                         ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
                                         : 'bg-amber-500/20 text-amber-800 dark:text-amber-200'
@@ -1009,8 +1008,8 @@ export const AdminProblemsTab: React.FC<AdminProblemsTabProps> = ({
                   }}
                   className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
                     problemPageSize === size
-                      ? 'bg-[#123b36] text-white dark:bg-teal-400 dark:text-[#08241f]'
-                      : 'border border-slate-200/80 text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5'
+                      ? 'bg-[var(--text-primary)] text-[var(--text-inverted)]'
+                      : 'border border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)]'
                   }`}
                 >
                   {size === 'all' ? 'All' : size}
@@ -1139,7 +1138,7 @@ export const AdminProblemsTab: React.FC<AdminProblemsTabProps> = ({
               <div className="rounded-2xl border border-amber-500/30 bg-amber-500/[0.04] p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
-                    <Sparkles size={14} className="text-amber-500" />
+                    <PlayCircle size={14} className="text-amber-500" />
                     Problem Interactive Visualization
                   </span>
                   {problemForm.visualizerSlug && (
@@ -1211,7 +1210,7 @@ export const AdminProblemsTab: React.FC<AdminProblemsTabProps> = ({
                 <button
                   type="submit"
                   disabled={saving}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#123b36] px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#0b2d29] disabled:opacity-70 dark:bg-teal-400 dark:text-[#08241f] dark:hover:bg-teal-300 transition"
+                  className="button-primary !px-5 !py-2.5 text-xs disabled:opacity-70"
                 >
                   {saving ? (
                     <Loader2 size={15} className="animate-spin" />

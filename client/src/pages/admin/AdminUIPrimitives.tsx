@@ -20,16 +20,16 @@ export const Input = ({
   helperText?: string;
 }) => (
   <label className="block">
-    <span className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">{label}</span>
+    <span className="mb-1.5 block text-sm font-medium text-[var(--text-secondary)]">{label}</span>
     <input
       type={type}
       value={value}
       onChange={(event) => onChange(event.target.value)}
       placeholder={placeholder}
       required={required}
-      className="w-full rounded-xl border border-slate-200/80 bg-[#fbfcfa] px-4 py-2.5 text-sm text-slate-900 outline-none transition focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 dark:border-white/10 dark:bg-[#101614] dark:text-white dark:focus:border-teal-400 dark:focus:ring-teal-400/20"
+      className="w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-4 py-2.5 text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] outline-none transition focus:border-[var(--text-primary)] focus:ring-1 focus:ring-[var(--ring-focus)]"
     />
-    {helperText && <span className="mt-1 block text-xs text-slate-400">{helperText}</span>}
+    {helperText && <span className="mt-1 block text-xs text-[var(--text-muted)]">{helperText}</span>}
   </label>
 );
 
@@ -49,15 +49,15 @@ export const TextArea = ({
   helperText?: string;
 }) => (
   <label className="block">
-    <span className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">{label}</span>
+    <span className="mb-1.5 block text-sm font-medium text-[var(--text-secondary)]">{label}</span>
     <textarea
       value={value}
       onChange={(event) => onChange(event.target.value)}
       rows={rows}
       placeholder={placeholder}
-      className="w-full rounded-xl border border-slate-200/80 bg-[#fbfcfa] px-4 py-2.5 text-sm text-slate-900 outline-none transition focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 dark:border-white/10 dark:bg-[#101614] dark:text-white dark:focus:border-teal-400 dark:focus:ring-teal-400/20"
+      className="w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-4 py-2.5 text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] outline-none transition focus:border-[var(--text-primary)] focus:ring-1 focus:ring-[var(--ring-focus)]"
     />
-    {helperText && <span className="mt-1 block text-xs text-slate-400">{helperText}</span>}
+    {helperText && <span className="mt-1 block text-xs text-[var(--text-muted)]">{helperText}</span>}
   </label>
 );
 
@@ -72,13 +72,13 @@ export const ToggleRow = ({
   checked: boolean;
   onChange: (checked: boolean) => void;
 }) => (
-  <label className="flex items-center justify-between rounded-2xl border border-slate-200/80 bg-[#fbfcfa] px-4 py-3 text-sm font-medium text-slate-700 dark:border-white/10 dark:bg-[#101614] dark:text-slate-200">
+  <label className="flex items-center justify-between rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-4 py-3 text-sm font-medium text-[var(--text-primary)]">
     <span>{label}</span>
     <input
       type="checkbox"
       checked={checked}
       onChange={(event) => onChange(event.target.checked)}
-      className="h-4 w-4 rounded border-slate-300 text-teal-600 accent-teal-600 focus:ring-teal-600"
+      className="h-4 w-4 rounded border-[var(--border-strong)] accent-emerald-600 focus:ring-emerald-500"
     />
   </label>
 );
@@ -93,19 +93,19 @@ export const SearchBox = ({
   placeholder?: string;
 }) => (
   <div className="relative">
-    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none" />
     <input
       type="text"
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder ?? 'Search…'}
-      className="w-full rounded-xl border border-slate-200/80 bg-[#fbfcfa] py-2 pl-8 pr-8 text-sm text-slate-900 outline-none transition focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 dark:border-white/10 dark:bg-[#101614] dark:text-white dark:focus:border-teal-400 dark:focus:ring-teal-400/20 sm:w-56"
+      className="w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] py-2 pl-8 pr-8 text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] outline-none transition focus:border-[var(--text-primary)] focus:ring-1 focus:ring-[var(--ring-focus)] sm:w-56"
     />
     {value && (
       <button
         type="button"
         onClick={() => onChange('')}
-        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+        className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
       >
         <X size={14} />
       </button>
@@ -136,10 +136,10 @@ export const FilterChip = ({
     <button
       type="button"
       onClick={onClick}
-      className={`rounded-full px-3 py-1 text-xs font-semibold transition-all ${
+      className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
         active
-          ? colored || 'bg-[#123b36] text-white dark:bg-teal-400 dark:text-[#08241f]'
-          : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10'
+          ? colored || 'bg-[var(--text-primary)] text-[var(--text-inverted)]'
+          : 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
       }`}
     >
       {label}
@@ -167,18 +167,18 @@ export const PaginationBar = ({
         type="button"
         onClick={onPrev}
         disabled={safePage <= 1}
-        className="rounded-lg border border-slate-200/80 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-40 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5"
+        className="button-secondary !rounded-lg !px-3 !py-1.5 text-xs disabled:opacity-40"
       >
         Prev
       </button>
-      <span className="text-xs text-slate-500 dark:text-slate-400">
+      <span className="text-xs text-[var(--text-muted)]">
         Page {safePage} / {safeTotal}
       </span>
       <button
         type="button"
         onClick={onNext}
         disabled={safePage >= safeTotal}
-        className="rounded-lg border border-slate-200/80 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-40 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5"
+        className="button-secondary !rounded-lg !px-3 !py-1.5 text-xs disabled:opacity-40"
       >
         Next
       </button>

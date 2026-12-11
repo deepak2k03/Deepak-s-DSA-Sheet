@@ -5,9 +5,7 @@ import {
   Minimize2,
   ExternalLink,
   Code2,
-  Sparkles,
   AlertCircle,
-  CheckCircle2,
 } from 'lucide-react';
 
 interface VisualizerFrameProps {

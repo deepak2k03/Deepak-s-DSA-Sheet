@@ -30,16 +30,16 @@ export class ErrorBoundary extends Component<Props, State> {
     if (this.state.hasError) {
       return (
         <div className="min-h-[70vh] flex flex-col items-center justify-center p-6 text-center select-none">
-          <div className="surface max-w-lg w-full rounded-3xl p-8 border border-slate-200/80 dark:border-white/10 shadow-xl bg-white dark:bg-[#101614]">
-            <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-rose-500/10 text-rose-500 border border-rose-500/20 shadow-sm">
-              <AlertCircle size={32} />
+          <div className="surface max-w-lg w-full rounded-2xl p-8 border border-[var(--border-default)] shadow-[var(--shadow-lg)] bg-[var(--bg-surface)]">
+            <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-xl bg-rose-500/10 text-rose-500 border border-rose-500/20">
+              <AlertCircle size={28} />
             </div>
 
-            <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">
+            <h2 className="text-xl font-bold text-[var(--text-primary)]">
               {this.props.fallbackTitle || 'Something went wrong'}
             </h2>
 
-            <p className="mt-2 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+            <p className="mt-2 text-xs sm:text-sm text-[var(--text-secondary)]">
               The application encountered an unexpected display issue while rendering this section.
             </p>
 
@@ -56,7 +56,7 @@ export class ErrorBoundary extends Component<Props, State> {
                   this.setState({ hasError: false, error: null });
                   window.location.reload();
                 }}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#123b36] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#0b2d29] dark:bg-teal-400 dark:text-[#08241f] dark:hover:bg-teal-300 transition"
+                className="button-primary !px-4 !py-2.5 text-xs"
               >
                 <RotateCcw size={14} />
                 <span>Reload Page</span>
@@ -65,7 +65,7 @@ export class ErrorBoundary extends Component<Props, State> {
               <Link
                 to="/"
                 onClick={() => this.setState({ hasError: false, error: null })}
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10 transition"
+                className="button-secondary !px-4 !py-2.5 text-xs"
               >
                 <Home size={14} />
                 <span>Go Home</span>

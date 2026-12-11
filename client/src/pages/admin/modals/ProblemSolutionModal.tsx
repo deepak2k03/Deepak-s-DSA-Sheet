@@ -234,7 +234,7 @@ export const ProblemSolutionModal: React.FC<ProblemSolutionModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl bg-[#123b36] px-6 py-2.5 text-sm font-bold text-white hover:bg-[#0b2d29] dark:bg-teal-400 dark:text-[#08241f] dark:hover:bg-teal-300"
+            className="button-primary !px-6 !py-2.5 text-sm"
           >
             Done
           </button>

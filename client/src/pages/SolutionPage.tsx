@@ -11,7 +11,6 @@ import {
   Github,
   ExternalLink,
   Code2,
-  Sparkles,
   Tv,
   Layers,
   ChevronDown,
@@ -22,7 +21,6 @@ import Footer from '../components/Footer';
 import VisualizerFrame from '../components/VisualizerFrame';
 import CodeBlock from '../components/CodeBlock';
 import { apiUrl } from '../config';
-import { getStoredToken } from '../utils/auth';
 
 type Language = 'C++' | 'Java' | 'Python' | 'JavaScript' | string;
 
@@ -52,6 +50,7 @@ interface ProblemDetail {
   visualizerSlug?: string;
   hasVisualizer?: boolean;
   approaches?: Approach[];
+  updatedAt?: string;
 }
 
 const difficultyBadgeStyle: Record<string, string> = {
@@ -261,13 +260,13 @@ const SolutionPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setActiveMedia((curr) => (curr === 'visualizer' ? 'none' : 'visualizer'))}
-                  className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition-all shadow-sm ${
+                  className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition-colors ${
                     activeMedia === 'visualizer'
-                      ? 'bg-amber-500 text-white shadow-amber-500/20 shadow-md ring-2 ring-amber-400'
-                      : 'bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 border border-amber-500/30 dark:text-amber-300'
+                      ? 'bg-amber-600 text-white border border-amber-600'
+                      : 'bg-amber-500/10 text-amber-700 hover:bg-amber-500/15 border border-amber-500/30 dark:text-amber-300'
                   }`}
                 >
-                  <Sparkles size={16} className={activeMedia === 'visualizer' ? '' : 'text-amber-500 animate-pulse'} />
+                  <Layers size={15} className={activeMedia === 'visualizer' ? '' : 'text-amber-500'} />
                   <span>{activeMedia === 'visualizer' ? 'Hide Visualization' : 'Watch Visualization'}</span>
                 </button>
               )}
@@ -276,13 +275,13 @@ const SolutionPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setActiveMedia((curr) => (curr === 'video' ? 'none' : 'video'))}
-                  className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition-all shadow-sm ${
+                  className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition-colors ${
                     activeMedia === 'video'
-                      ? 'bg-rose-500 text-white shadow-rose-500/20 shadow-md ring-2 ring-rose-400'
-                      : 'bg-rose-500/10 text-rose-700 hover:bg-rose-500/20 border border-rose-500/30 dark:text-rose-300'
+                      ? 'bg-rose-600 text-white border border-rose-600'
+                      : 'bg-rose-500/10 text-rose-700 hover:bg-rose-500/15 border border-rose-500/30 dark:text-rose-300'
                   }`}
                 >
-                  <PlayCircle size={16} className={activeMedia === 'video' ? '' : 'text-rose-500'} />
+                  <PlayCircle size={15} className={activeMedia === 'video' ? '' : 'text-rose-500'} />
                   <span>{activeMedia === 'video' ? 'Hide Video Tutorial' : 'Watch Video Tutorial'}</span>
                 </button>
               )}
@@ -304,18 +303,18 @@ const SolutionPage: React.FC = () => {
 
         {/* Dynamic Media Section (Interactive Visualizer OR Video Solution) */}
         {activeMedia === 'visualizer' && hasVisualizer && (
-          <section className="mb-10 rounded-3xl border border-amber-500/30 bg-amber-500/[0.03] p-5 sm:p-6 shadow-xl animate-in fade-in duration-300">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-amber-500/20">
+          <section className="mb-10 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 sm:p-6 shadow-[var(--shadow-sm)]">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-[var(--border-subtle)]">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/15 text-amber-500 border border-amber-500/30">
-                  <Sparkles size={18} />
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25">
+                  <Layers size={17} />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  <h3 className="text-base font-bold text-[var(--text-primary)]">
                     Interactive Problem Visualization
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Step through the algorithm visually to understand state changes and pointers
+                  <p className="text-xs text-[var(--text-muted)]">
+                    Step through state transitions and pointers interactively
                   </p>
                 </div>
               </div>
@@ -325,7 +324,7 @@ const SolutionPage: React.FC = () => {
                   to={`/visualizers/${effectiveVisualizerSlug}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 transition"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 transition"
                 >
                   <span>Open Fullscreen</span>
                   <ExternalLink size={12} />
@@ -333,14 +332,14 @@ const SolutionPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setActiveMedia('none')}
-                  className="text-xs text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 px-2 py-1"
+                  className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] px-2 py-1"
                 >
                   Close
                 </button>
               </div>
             </div>
 
-            <div className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0a0a0a] shadow-inner">
+            <div className="overflow-hidden rounded-xl border border-[var(--border-default)] bg-[#0a0a0a]">
               <VisualizerFrame
                 key={visualizerRenderSrc}
                 src={visualizerRenderSrc}
@@ -354,18 +353,18 @@ const SolutionPage: React.FC = () => {
         )}
 
         {activeMedia === 'video' && hasVideo && (
-          <section className="mb-10 rounded-3xl border border-rose-500/30 bg-rose-500/[0.03] p-5 sm:p-6 shadow-xl animate-in fade-in duration-300">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-rose-500/20">
+          <section className="mb-10 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 sm:p-6 shadow-[var(--shadow-sm)]">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-[var(--border-subtle)]">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-500/15 text-rose-500 border border-rose-500/30">
-                  <Tv size={18} />
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/25">
+                  <Tv size={17} />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  <h3 className="text-base font-bold text-[var(--text-primary)]">
                     Video Solution &amp; Tutorial
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Detailed video walkthrough covering intuition, edge cases, and code implementation
+                  <p className="text-xs text-[var(--text-muted)]">
+                    Walkthrough covering intuition, edge cases, and implementation
                   </p>
                 </div>
               </div>
@@ -433,7 +432,7 @@ const SolutionPage: React.FC = () => {
                       onClick={() => setActiveMedia('visualizer')}
                       className="button-primary text-xs font-semibold"
                     >
-                      <Sparkles size={14} /> Open Visualization
+                      <Layers size={14} /> Open Visualization
                     </button>
                   )}
                   {hasVideo && (

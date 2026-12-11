@@ -43,7 +43,7 @@ DSA Sheet/
 │   │   │   │   ├── AdminUsersTab.tsx
 │   │   │   │   └── AdminVisualizersTab.tsx
 │   │   │   └── AdminPage.tsx   # Parent admin layout shell and tab router
-│   │   ├── utils/              # Client utility functions (slug normalization, level)
+│   │   ├── utils/              # Client utility functions (slug normalization, heatmap, level)
 │   │   ├── App.tsx             # Main routing and provider root
 │   │   ├── index.css           # Tailwind CSS directives and custom styling tokens
 │   │   └── main.tsx            # DOM mounting and bootstrap

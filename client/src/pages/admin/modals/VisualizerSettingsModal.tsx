@@ -479,7 +479,7 @@ export const VisualizerSettingsModal: React.FC<VisualizerSettingsModalProps> = (
                       onChange={(e) => setProblemPickerSearch(e.target.value)}
                       placeholder="Search by problem name (e.g. 2Sum, LRU...) or #ID..."
                       autoFocus={isChangingProblem}
-                      className="w-full rounded-xl border border-teal-500/40 bg-white dark:bg-[#101614] pl-9 pr-9 py-2 text-sm text-slate-900 dark:text-white outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20"
+                      className="w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] pl-9 pr-9 py-2 text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] outline-none transition focus:border-[var(--text-primary)] focus:ring-1 focus:ring-[var(--ring-focus)]"
                     />
                     {problemPickerSearch && (
                       <button
@@ -520,8 +520,8 @@ export const VisualizerSettingsModal: React.FC<VisualizerSettingsModalProps> = (
                           onClick={() => setProblemPickerDifficulty(diff)}
                           className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
                             problemPickerDifficulty === diff
-                              ? 'bg-white dark:bg-teal-500 text-slate-900 dark:text-[#08241f] shadow-xs'
-                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                              ? 'bg-[var(--text-primary)] text-[var(--text-inverted)] shadow-[var(--shadow-xs)]'
+                              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                           }`}
                         >
                           {diff}
@@ -708,27 +708,27 @@ export const VisualizerSettingsModal: React.FC<VisualizerSettingsModalProps> = (
                       value={newOpName}
                       onChange={(e) => setNewOpName(e.target.value)}
                       placeholder="Operation (e.g. Insert, Pop)"
-                      className="w-full rounded-lg border border-slate-200/80 bg-white px-3 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-600 dark:border-white/10 dark:bg-[#101614] dark:text-white"
+                      className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--text-primary)]"
                     />
                     <input
                       type="text"
                       value={newOpTime}
                       onChange={(e) => setNewOpTime(e.target.value)}
                       placeholder="Time (e.g. O(1))"
-                      className="w-full rounded-lg border border-slate-200/80 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-indigo-600 dark:border-white/10 dark:bg-[#101614] dark:text-white"
+                      className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-1.5 font-mono text-xs text-[var(--text-primary)] outline-none focus:border-[var(--text-primary)]"
                     />
                     <input
                       type="text"
                       value={newOpSpace}
                       onChange={(e) => setNewOpSpace(e.target.value)}
                       placeholder="Space (e.g. O(1))"
-                      className="w-full rounded-lg border border-slate-200/80 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-indigo-600 dark:border-white/10 dark:bg-[#101614] dark:text-white"
+                      className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-1.5 font-mono text-xs text-[var(--text-primary)] outline-none focus:border-[var(--text-primary)]"
                     />
                     <button
                       type="button"
                       onClick={handleAddOperation}
                       disabled={!newOpName.trim()}
-                      className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50 transition flex items-center justify-center gap-1 shadow-sm"
+                      className="button-primary !rounded-lg !px-3 !py-1.5 text-xs disabled:opacity-50"
                     >
                       <Plus size={13} />
                       Add Op
@@ -739,7 +739,7 @@ export const VisualizerSettingsModal: React.FC<VisualizerSettingsModalProps> = (
                     value={newOpDesc}
                     onChange={(e) => setNewOpDesc(e.target.value)}
                     placeholder="Operation description (e.g. Inserts element at head or tail)"
-                    className="w-full rounded-lg border border-slate-200/80 bg-white px-3 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-600 dark:border-white/10 dark:bg-[#101614] dark:text-white"
+                    className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--text-primary)]"
                   />
                 </div>
               </div>
@@ -829,13 +829,13 @@ export const VisualizerSettingsModal: React.FC<VisualizerSettingsModalProps> = (
                         }}
                         placeholder="e.g. Trees, Backtracking..."
                         autoFocus
-                        className="w-full rounded-xl border border-teal-500/50 bg-[#fbfcfa] px-3.5 py-2 text-sm text-slate-900 outline-none transition focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 dark:border-teal-500/40 dark:bg-[#101614] dark:text-white"
+                        className="w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-3.5 py-2 text-sm text-[var(--text-primary)] outline-none transition focus:border-[var(--text-primary)] focus:ring-1 focus:ring-[var(--ring-focus)]"
                       />
                       <button
                         type="button"
                         onClick={handleAddNewCategory}
                         disabled={categorySubmitting || !newCategoryName.trim()}
-                        className="shrink-0 rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-teal-700 disabled:opacity-50 dark:bg-teal-400 dark:text-[#08241f] dark:hover:bg-teal-300 shadow-sm"
+                        className="button-primary shrink-0 !px-3.5 !py-2 text-xs disabled:opacity-50"
                       >
                         {categorySubmitting ? <Loader2 size={13} className="animate-spin" /> : 'Set'}
                       </button>
@@ -951,11 +951,11 @@ export const VisualizerSettingsModal: React.FC<VisualizerSettingsModalProps> = (
                     setVisualizerForm((curr) => ({ ...curr, timeBest: e.target.value }))
                   }
                   placeholder="O(n log n)"
-                  className="w-full rounded-xl border border-slate-200/80 bg-white px-3 py-2 font-mono text-xs text-slate-900 outline-none transition focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 dark:border-white/10 dark:bg-[#101614] dark:text-white"
+                  className="w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-xs text-[var(--text-primary)] outline-none transition focus:border-[var(--text-primary)] focus:ring-1 focus:ring-[var(--ring-focus)]"
                 />
               </div>
               <div>
-                <span className="text-xs font-medium text-slate-700 dark:text-slate-300 block mb-1">
+                <span className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
                   Average Time
                 </span>
                 <input
@@ -965,11 +965,11 @@ export const VisualizerSettingsModal: React.FC<VisualizerSettingsModalProps> = (
                     setVisualizerForm((curr) => ({ ...curr, timeAverage: e.target.value }))
                   }
                   placeholder="O(n log n)"
-                  className="w-full rounded-xl border border-slate-200/80 bg-white px-3 py-2 font-mono text-xs text-slate-900 outline-none transition focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 dark:border-white/10 dark:bg-[#101614] dark:text-white"
+                  className="w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-xs text-[var(--text-primary)] outline-none transition focus:border-[var(--text-primary)] focus:ring-1 focus:ring-[var(--ring-focus)]"
                 />
               </div>
               <div>
-                <span className="text-xs font-medium text-slate-700 dark:text-slate-300 block mb-1">
+                <span className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
                   Worst Time
                 </span>
                 <input
@@ -979,11 +979,11 @@ export const VisualizerSettingsModal: React.FC<VisualizerSettingsModalProps> = (
                     setVisualizerForm((curr) => ({ ...curr, timeWorst: e.target.value }))
                   }
                   placeholder="O(n²)"
-                  className="w-full rounded-xl border border-slate-200/80 bg-white px-3 py-2 font-mono text-xs text-slate-900 outline-none transition focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 dark:border-white/10 dark:bg-[#101614] dark:text-white"
+                  className="w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-xs text-[var(--text-primary)] outline-none transition focus:border-[var(--text-primary)] focus:ring-1 focus:ring-[var(--ring-focus)]"
                 />
               </div>
               <div>
-                <span className="text-xs font-medium text-slate-700 dark:text-slate-300 block mb-1">
+                <span className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
                   Space Complexity
                 </span>
                 <input
@@ -993,7 +993,7 @@ export const VisualizerSettingsModal: React.FC<VisualizerSettingsModalProps> = (
                     setVisualizerForm((curr) => ({ ...curr, spaceComplexity: e.target.value }))
                   }
                   placeholder="O(log n)"
-                  className="w-full rounded-xl border border-slate-200/80 bg-white px-3 py-2 font-mono text-xs text-slate-900 outline-none transition focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 dark:border-white/10 dark:bg-[#101614] dark:text-white"
+                  className="w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 font-mono text-xs text-[var(--text-primary)] outline-none transition focus:border-[var(--text-primary)] focus:ring-1 focus:ring-[var(--ring-focus)]"
                 />
               </div>
             </div>
@@ -1147,7 +1147,7 @@ export const VisualizerSettingsModal: React.FC<VisualizerSettingsModalProps> = (
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-slate-200/80 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/5 transition"
+              className="button-secondary !px-4 !py-2 text-sm"
             >
               Cancel
             </button>
@@ -1156,7 +1156,7 @@ export const VisualizerSettingsModal: React.FC<VisualizerSettingsModalProps> = (
               type="submit"
               form="visualizer-settings-modal-form"
               disabled={saving}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#123b36] px-5 py-2 text-sm font-bold text-white transition hover:bg-[#0b2d29] disabled:opacity-70 dark:bg-teal-400 dark:text-[#08241f] dark:hover:bg-teal-300 shadow-sm"
+              className="button-primary !px-5 !py-2 text-sm disabled:opacity-70"
             >
               {saving ? (
                 <Loader2 size={16} className="animate-spin" />
