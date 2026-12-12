@@ -86,8 +86,8 @@ All endpoints are prefixed with `/api`. Protected routes require an `Authorizati
 ### 5.4 Visualizer Management
 - `GET /api/admin/visualizers`: List visualizers with full metadata and R2 storage status.
 - `POST /api/admin/visualizers`: Create visualizer via file upload (HTML/JS) or code payload.
-- `PUT /api/admin/visualizers/:id`: Update visualizer metadata, topic association, and problem number.
-- `PATCH /api/admin/visualizers/:id/status`: Toggle publishing status (`draft`, `published`, `archived`).
+- `PUT /api/admin/visualizers/:id`: Update visualizer metadata, topic/problem association, status, and optional HTML file replacement (supports both `application/json` and `multipart/form-data`).
+- `PATCH /api/admin/visualizers/:id/status`: Toggle publishing status (`available`, `unavailable`).
 - `GET /api/admin/visualizers/:id/code`: Retrieve raw HTML/JavaScript code from storage or database.
 - `PUT /api/admin/visualizers/:id/code`: Update raw visualizer code directly.
 - `DELETE /api/admin/visualizers/:id`: Soft-delete or archive visualizer.

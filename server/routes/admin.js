@@ -1090,6 +1090,100 @@ const validateHtmlBuffer = (buffer) => {
   return { valid: true, checksum, content, size: buffer.length };
 };
 
+const parseStringListField = (rawValue, fallbackDelimiter) => {
+  if (Array.isArray(rawValue)) return rawValue;
+  if (typeof rawValue !== 'string') return undefined;
+  try {
+    const parsed = JSON.parse(rawValue);
+    if (Array.isArray(parsed)) return parsed;
+  } catch (e) {
+    // Fallback to delimited string below
+  }
+  return rawValue.split(fallbackDelimiter).map((item) => item.trim()).filter(Boolean);
+};
+
+const parseOperationsField = (rawOperations) => {
+  if (Array.isArray(rawOperations)) return rawOperations;
+  if (typeof rawOperations !== 'string') return undefined;
+  try {
+    const parsed = JSON.parse(rawOperations);
+    if (Array.isArray(parsed)) return parsed;
+  } catch (e) {
+    // Not valid JSON array string
+  }
+  return [];
+};
+
+const parseTimeComplexityFields = (
+  { timeComplexity, timeBest, timeAverage, timeWorst },
+  defaults = { best: 'O(1)', average: 'O(n)', worst: 'O(n)' }
+) => {
+  const result = { ...defaults };
+  if (typeof timeComplexity === 'string') {
+    try {
+      Object.assign(result, JSON.parse(timeComplexity));
+    } catch (e) {
+      // Ignore malformed JSON string
+    }
+  } else if (typeof timeComplexity === 'object' && timeComplexity !== null) {
+    if (timeComplexity.best !== undefined) result.best = String(timeComplexity.best).trim();
+    if (timeComplexity.average !== undefined) result.average = String(timeComplexity.average).trim();
+    if (timeComplexity.worst !== undefined) result.worst = String(timeComplexity.worst).trim();
+  }
+  if (typeof timeBest === 'string' && timeBest.trim()) result.best = timeBest.trim();
+  if (typeof timeAverage === 'string' && timeAverage.trim()) result.average = timeAverage.trim();
+  if (typeof timeWorst === 'string' && timeWorst.trim()) result.worst = timeWorst.trim();
+  return result;
+};
+
+const storeVisualizerHtmlFile = async ({ slug, buffer, originalFileName, previousR2Key }) => {
+  const validation = validateHtmlBuffer(buffer);
+  if (!validation.valid) {
+    const err = new Error(validation.error);
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (previousR2Key) {
+    try {
+      await deleteFromR2({ key: previousR2Key });
+    } catch (delError) {
+      console.warn(`Could not delete previous R2 key ${previousR2Key}:`, delError.message);
+    }
+  }
+
+  if (isR2Configured()) {
+    const newKey = `visualizers/${slug}-${Date.now()}.html`;
+    await uploadToR2({
+      key: newKey,
+      body: buffer,
+      contentType: 'text/html; charset=utf-8',
+    });
+
+    return {
+      storageType: 'r2',
+      r2Key: newKey,
+      r2Bucket: process.env.R2_BUCKET_NAME || '',
+      originalFileName: originalFileName || '',
+      fileSize: buffer.length,
+      fileChecksum: validation.checksum,
+    };
+  }
+
+  const targetDir = getVisualizersDir();
+  const localPath = path.join(targetDir, `${slug}.html`);
+  fs.writeFileSync(localPath, buffer);
+
+  return {
+    storageType: 'local',
+    r2Key: previousR2Key ? '' : undefined,
+    r2Bucket: previousR2Key ? '' : undefined,
+    originalFileName: originalFileName || '',
+    fileSize: buffer.length,
+    fileChecksum: validation.checksum,
+  };
+};
+
 // GET /api/admin/visualizers/r2-status
 router.get('/visualizers/r2-status', async (req, res) => {
   try {
@@ -1374,57 +1468,15 @@ const createVisualizerHandler = async (req, res) => {
       return res.status(400).json({ msg: 'A visualizer with this slug already exists' });
     }
 
-    let parsedTimeComplexity = { best: 'O(1)', average: 'O(n)', worst: 'O(n)' };
-    if (typeof timeComplexity === 'string') {
-      try {
-        parsedTimeComplexity = { ...parsedTimeComplexity, ...JSON.parse(timeComplexity) };
-      } catch (e) {
-        // Not a JSON string
-      }
-    } else if (typeof timeComplexity === 'object' && timeComplexity !== null) {
-      parsedTimeComplexity = { ...parsedTimeComplexity, ...timeComplexity };
-    }
-    if (timeBest) parsedTimeComplexity.best = timeBest.trim();
-    if (timeAverage) parsedTimeComplexity.average = timeAverage.trim();
-    if (timeWorst) parsedTimeComplexity.worst = timeWorst.trim();
-
-    let parsedTags = [];
-    if (typeof tags === 'string') {
-      try {
-        const jsonParsed = JSON.parse(tags);
-        if (Array.isArray(jsonParsed)) parsedTags = jsonParsed;
-        else parsedTags = tags.split(',').map((t) => t.trim()).filter(Boolean);
-      } catch (e) {
-        parsedTags = tags.split(',').map((t) => t.trim()).filter(Boolean);
-      }
-    } else if (Array.isArray(tags)) {
-      parsedTags = tags;
-    }
-
-    let parsedKeyConcepts = [];
-    if (typeof keyConcepts === 'string') {
-      try {
-        const jsonParsed = JSON.parse(keyConcepts);
-        if (Array.isArray(jsonParsed)) parsedKeyConcepts = jsonParsed;
-        else parsedKeyConcepts = keyConcepts.split('\n').map((c) => c.trim()).filter(Boolean);
-      } catch (e) {
-        parsedKeyConcepts = keyConcepts.split('\n').map((c) => c.trim()).filter(Boolean);
-      }
-    } else if (Array.isArray(keyConcepts)) {
-      parsedKeyConcepts = keyConcepts;
-    }
-
-    let parsedOperations = [];
-    if (typeof operations === 'string') {
-      try {
-        const jsonOps = JSON.parse(operations);
-        if (Array.isArray(jsonOps)) parsedOperations = jsonOps;
-      } catch (e) {
-        // Not JSON string
-      }
-    } else if (Array.isArray(operations)) {
-      parsedOperations = operations;
-    }
+    const parsedTimeComplexity = parseTimeComplexityFields({
+      timeComplexity,
+      timeBest,
+      timeAverage,
+      timeWorst,
+    });
+    const parsedTags = parseStringListField(tags, ',') || [];
+    const parsedKeyConcepts = parseStringListField(keyConcepts, '\n') || [];
+    const parsedOperations = parseOperationsField(operations) || [];
 
     let problemTitle = '';
     let problemTopic = '';
@@ -1586,50 +1638,24 @@ router.put('/visualizers/:id/upload', handleMulterUpload, async (req, res) => {
       return res.status(400).json({ msg: 'Please select an HTML animation file to upload.' });
     }
 
-    const validation = validateHtmlBuffer(req.file.buffer);
-    if (!validation.valid) {
-      return res.status(400).json({ msg: validation.error });
-    }
-
     const visualizer = await Visualizer.findById(id);
     if (!visualizer || visualizer.isDeleted) {
       return res.status(404).json({ msg: 'Visualizer not found' });
     }
 
-    // Clean up previous R2 object if exists
-    if (visualizer.r2Key) {
-      try {
-        await deleteFromR2({ key: visualizer.r2Key });
-      } catch (delError) {
-        console.warn(`Could not delete previous R2 key ${visualizer.r2Key}:`, delError.message);
-      }
-    }
+    const uploadMeta = await storeVisualizerHtmlFile({
+      slug: visualizer.slug,
+      buffer: req.file.buffer,
+      originalFileName: req.file.originalname,
+      previousR2Key: visualizer.r2Key,
+    });
 
-    if (isR2Configured()) {
-      const newKey = `visualizers/${visualizer.slug}-${Date.now()}.html`;
-      await uploadToR2({
-        key: newKey,
-        body: req.file.buffer,
-        contentType: 'text/html; charset=utf-8',
-      });
-
-      visualizer.storageType = 'r2';
-      visualizer.r2Key = newKey;
-      visualizer.r2Bucket = process.env.R2_BUCKET_NAME || '';
-      visualizer.originalFileName = req.file.originalname || '';
-      visualizer.fileSize = req.file.size;
-      visualizer.fileChecksum = validation.checksum;
-    } else {
-      // Local fallback
-      const targetDir = getVisualizersDir();
-      const localPath = path.join(targetDir, `${visualizer.slug}.html`);
-      fs.writeFileSync(localPath, req.file.buffer);
-
-      visualizer.storageType = 'local';
-      visualizer.originalFileName = req.file.originalname || '';
-      visualizer.fileSize = req.file.size;
-      visualizer.fileChecksum = validation.checksum;
-    }
+    visualizer.storageType = uploadMeta.storageType;
+    if (uploadMeta.r2Key !== undefined) visualizer.r2Key = uploadMeta.r2Key;
+    if (uploadMeta.r2Bucket !== undefined) visualizer.r2Bucket = uploadMeta.r2Bucket;
+    visualizer.originalFileName = uploadMeta.originalFileName;
+    visualizer.fileSize = uploadMeta.fileSize;
+    visualizer.fileChecksum = uploadMeta.fileChecksum;
 
     await visualizer.save();
 
@@ -1656,12 +1682,12 @@ router.put('/visualizers/:id/upload', handleMulterUpload, async (req, res) => {
     });
   } catch (error) {
     console.error('Admin upload visualizer error:', error);
-    return res.status(500).json({ msg: error.message || 'Server Error' });
+    return res.status(error.statusCode || 500).json({ msg: error.message || 'Server Error' });
   }
 });
 
-// PUT /api/admin/visualizers/:id - Update metadata
-router.put('/visualizers/:id', async (req, res) => {
+// PUT /api/admin/visualizers/:id - Update metadata (supports both JSON and multipart/form-data)
+router.put('/visualizers/:id', handleMulterUpload, async (req, res) => {
   try {
     const { id } = req.params;
     const {
@@ -1670,6 +1696,9 @@ router.put('/visualizers/:id', async (req, res) => {
       difficulty,
       description,
       timeComplexity,
+      timeBest,
+      timeAverage,
+      timeWorst,
       spaceComplexity,
       tags,
       keyConcepts,
@@ -1680,39 +1709,32 @@ router.put('/visualizers/:id', async (req, res) => {
       dataStructureType,
       operations,
       problemId,
-    } = req.body;
+    } = req.body || {};
 
     const visualizer = await Visualizer.findById(id);
     if (!visualizer || visualizer.isDeleted) {
       return res.status(404).json({ msg: 'Visualizer not found' });
     }
 
-    if (name) visualizer.name = name.trim();
-    if (category) {
-      const finalCategory = category.trim();
+    if (name && String(name).trim()) visualizer.name = String(name).trim();
+    if (category && String(category).trim()) {
+      const finalCategory = String(category).trim();
       visualizer.category = finalCategory;
       await ensureCategoryExists(finalCategory);
     }
     if (difficulty) visualizer.difficulty = difficulty;
-    if (description !== undefined) visualizer.description = description.trim();
-    if (status) visualizer.status = status;
+    if (description !== undefined) visualizer.description = String(description).trim();
+    if (status && ['available', 'unavailable'].includes(status)) visualizer.status = status;
     if (order !== undefined) visualizer.order = Number(order) || 0;
-    if (isActive !== undefined) visualizer.isActive = Boolean(isActive);
+    if (isActive !== undefined) {
+      visualizer.isActive = typeof isActive === 'string' ? isActive === 'true' : Boolean(isActive);
+    }
 
     if (type) visualizer.type = type;
-    if (dataStructureType !== undefined) visualizer.dataStructureType = dataStructureType.trim();
+    if (dataStructureType !== undefined) visualizer.dataStructureType = String(dataStructureType).trim();
 
     if (operations !== undefined) {
-      let parsedOperations = [];
-      if (typeof operations === 'string') {
-        try {
-          const jsonOps = JSON.parse(operations);
-          if (Array.isArray(jsonOps)) parsedOperations = jsonOps;
-        } catch (e) {}
-      } else if (Array.isArray(operations)) {
-        parsedOperations = operations;
-      }
-      visualizer.operations = parsedOperations;
+      visualizer.operations = parseOperationsField(operations) || [];
     }
 
     if (problemId !== undefined) {
@@ -1746,19 +1768,33 @@ router.put('/visualizers/:id', async (req, res) => {
       }
     }
 
-    if (timeComplexity) {
-      visualizer.timeComplexity = {
-        best: timeComplexity.best !== undefined ? timeComplexity.best.trim() : visualizer.timeComplexity.best,
-        average: timeComplexity.average !== undefined ? timeComplexity.average.trim() : visualizer.timeComplexity.average,
-        worst: timeComplexity.worst !== undefined ? timeComplexity.worst.trim() : visualizer.timeComplexity.worst,
-      };
+    if (timeComplexity || timeBest !== undefined || timeAverage !== undefined || timeWorst !== undefined) {
+      visualizer.timeComplexity = parseTimeComplexityFields(
+        { timeComplexity, timeBest, timeAverage, timeWorst },
+        visualizer.timeComplexity || { best: 'O(1)', average: 'O(n)', worst: 'O(n)' }
+      );
     }
-    if (spaceComplexity !== undefined) visualizer.spaceComplexity = spaceComplexity.trim();
+    if (spaceComplexity !== undefined) visualizer.spaceComplexity = String(spaceComplexity).trim();
     if (tags !== undefined) {
-      visualizer.tags = Array.isArray(tags) ? tags : tags.split(',').map((t) => t.trim()).filter(Boolean);
+      visualizer.tags = parseStringListField(tags, ',') || [];
     }
     if (keyConcepts !== undefined) {
-      visualizer.keyConcepts = Array.isArray(keyConcepts) ? keyConcepts : keyConcepts.split('\n').map((c) => c.trim()).filter(Boolean);
+      visualizer.keyConcepts = parseStringListField(keyConcepts, '\n') || [];
+    }
+
+    if (req.file) {
+      const uploadMeta = await storeVisualizerHtmlFile({
+        slug: visualizer.slug,
+        buffer: req.file.buffer,
+        originalFileName: req.file.originalname,
+        previousR2Key: visualizer.r2Key,
+      });
+      visualizer.storageType = uploadMeta.storageType;
+      if (uploadMeta.r2Key !== undefined) visualizer.r2Key = uploadMeta.r2Key;
+      if (uploadMeta.r2Bucket !== undefined) visualizer.r2Bucket = uploadMeta.r2Bucket;
+      visualizer.originalFileName = uploadMeta.originalFileName;
+      visualizer.fileSize = uploadMeta.fileSize;
+      visualizer.fileChecksum = uploadMeta.fileChecksum;
     }
 
     await visualizer.save();
@@ -1767,7 +1803,7 @@ router.put('/visualizers/:id', async (req, res) => {
       action: 'admin.visualizer.update',
       entityType: 'visualizer',
       entityId: String(visualizer._id),
-      metadata: { slug: visualizer.slug, name: visualizer.name, type: visualizer.type },
+      metadata: { slug: visualizer.slug, name: visualizer.name, type: visualizer.type, status: visualizer.status },
     });
 
     const responseData = visualizer.toObject();
@@ -1777,7 +1813,7 @@ router.put('/visualizers/:id', async (req, res) => {
     return res.json(responseData);
   } catch (error) {
     console.error('Admin update visualizer error:', error);
-    return res.status(500).json({ msg: error.message || 'Server Error' });
+    return res.status(error.statusCode || 500).json({ msg: error.message || 'Server Error' });
   }
 });
 
@@ -1785,7 +1821,7 @@ router.put('/visualizers/:id', async (req, res) => {
 router.patch('/visualizers/:id/status', async (req, res) => {
   try {
     const { id } = req.params;
-    const { status } = req.body;
+    const { status } = req.body || {};
 
     if (!['available', 'unavailable'].includes(status)) {
       return res.status(400).json({ msg: 'Status must be available or unavailable' });

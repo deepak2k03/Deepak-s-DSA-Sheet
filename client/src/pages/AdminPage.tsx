@@ -1128,7 +1128,17 @@ const AdminPage: React.FC = () => {
         headers: getAuthHeaders(),
         body: formData,
       });
-      if (!res.ok) throw new Error(await res.text());
+      if (!res.ok) {
+        const text = await res.text();
+        let errMsg = text;
+        try {
+          const parsed = JSON.parse(text);
+          if (parsed?.msg) errMsg = parsed.msg;
+        } catch {
+          // Keep raw text fallback
+        }
+        throw new Error(errMsg || 'Failed to save visualizer.');
+      }
 
       withNotice(editingVisualizerId ? 'Visualizer updated!' : 'Visualizer created!');
       setIsVisualizerSettingsModalOpen(false);
@@ -1152,7 +1162,17 @@ const AdminPage: React.FC = () => {
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ status: nextStatus }),
       });
-      if (!res.ok) throw new Error(await res.text());
+      if (!res.ok) {
+        const text = await res.text();
+        let errMsg = text;
+        try {
+          const parsed = JSON.parse(text);
+          if (parsed?.msg) errMsg = parsed.msg;
+        } catch {
+          // Keep raw text fallback
+        }
+        throw new Error(errMsg || 'Failed to update visualizer status.');
+      }
       withNotice(`Visualizer marked as ${nextStatus === 'available' ? 'Live' : 'Awaiting Code'}.`);
       loadAdminData(true);
     } catch (err: any) {
