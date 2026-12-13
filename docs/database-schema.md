@@ -10,7 +10,9 @@ Represents registered platform members, administrative users, and tracks learnin
 
 | Field | Type | Description |
 | :--- | :--- | :--- |
-| `username` | String | Display name of the user. |
+| `username` | String | Unique URL-safe user handle (3–24 chars: `[a-zA-Z0-9_-]`, trimmed). |
+| `usernameLower` | String | Lowercase normalized handle for case-insensitive unique indexing (sparse unique index). |
+| `displayName` | String | Optional display name preserved from Google OAuth or legacy migrations. |
 | `email` | String | Unique email address (indexed). |
 | `password` | String | Bcrypt password hash (salt rounds: 10). |
 | `authProvider` | String | Authentication provider (`'local'`, `'google'`). Default: `'local'`. |

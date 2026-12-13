@@ -10,14 +10,17 @@ All endpoints are prefixed with `/api`. Protected routes require an `Authorizati
 
 | Method | Endpoint | Access | Description |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/auth/signup` | Public | Register with `name`, `email`, and `password`. |
+| `POST` | `/api/auth/signup` | Public | Register with unique handle (`username`), `email`, and `password`. |
 | `POST` | `/api/auth/login` | Public | Authenticate with `email` and `password`. Returns JWT and user payload. |
-| `POST` | `/api/auth/google` | Public | Verify Google OAuth ID token and authenticate or register user. |
+| `POST` | `/api/auth/google` | Public | Verify Google OAuth ID token and authenticate or register user (auto-generates unique handle). |
 | `POST` | `/api/auth/request-password-reset` | Public | Request a reset token delivered via Resend email. |
 | `POST` | `/api/auth/reset-password/:token` | Public | Reset account password using verified token. |
 | `POST` | `/api/auth/request-email-verification`| Auth | Trigger email verification link. |
 | `POST` | `/api/auth/verify-email` | Auth | Verify user email address with code. |
 | `GET` | `/api/auth/me` | Auth | Fetch currently authenticated user profile and solved progress. |
+| `GET` | `/api/auth/username-available` | Public | Check handle validity and availability (`?username=...`). |
+| `PATCH` | `/api/auth/username` | Auth | Update the authenticated user's unique handle (`{ username }`). |
+| `GET` | `/api/auth/stats/:username` | API Key (`x-api-key`) | Lightweight summary of sheet totals and solved counts (`Easy`/`Medium`/`Hard`), protected by `CAREERQUANT_API_KEY` and restricted CORS. |
 | `GET` | `/api/auth/profile/:username` | Public | Fetch public user profile and full topic-wise breakdown of solved problems. |
 | `GET` | `/api/auth/leaderboard` | Public | Retrieve cached global rankings, levels, and solved stats. |
 

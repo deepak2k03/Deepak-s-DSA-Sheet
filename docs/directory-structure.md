@@ -43,7 +43,7 @@ DSA Sheet/
 │   │   │   │   ├── AdminUsersTab.tsx
 │   │   │   │   └── AdminVisualizersTab.tsx
 │   │   │   └── AdminPage.tsx   # Parent admin layout shell and tab router
-│   │   ├── utils/              # Client utility functions (slug normalization, heatmap, level)
+│   │   ├── utils/              # Client utility functions (slug normalization, heatmap, username, level)
 │   │   ├── App.tsx             # Main routing and provider root
 │   │   ├── index.css           # Tailwind CSS directives and custom styling tokens
 │   │   └── main.tsx            # DOM mounting and bootstrap
@@ -68,7 +68,7 @@ DSA Sheet/
 ├── server/                     # Backend API Server (Node.js, Express 5, CommonJS)
 │   ├── config/                 # Database connection and environment initializers
 │   ├── data/                   # Seed files and initial data fixtures
-│   ├── middleware/             # Express middlewares (auth.js, admin.js)
+│   ├── middleware/             # Express middlewares (auth.js, admin.js, externalApiKey.js)
 │   ├── models/                 # Mongoose models (User, Problem, Topic, Visualizer, etc.)
 │   ├── routes/                 # Express route definitions (admin, auth, problems, etc.)
 │   ├── scripts/                # Database migrations and administrative scripts

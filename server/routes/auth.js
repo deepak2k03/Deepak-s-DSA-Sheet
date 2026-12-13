@@ -1,10 +1,13 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const cors = require('cors');
 const User = require('../models/User');
 const Problem = require('../models/Problem');
 const Topic = require('../models/Topic');
 const auth = require('../middleware/auth');
+const { requireExternalApiKey } = require('../middleware/externalApiKey');
+const { createStatsCorsOptions } = require('../utils/corsConfig');
 const { authRateLimiter } = require('../utils/rateLimiter');
 const { getRoleForEmail, sanitizeUser } = require('../utils/userAccess');
 const {
@@ -19,8 +22,16 @@ const {
 } = require('../utils/leaderboardService');
 const { getCanonicalTopicSlug } = require('../utils/topics');
 const { createPlainToken, hashToken } = require('../utils/tokenSecurity');
+const { getCachedProblems, setCachedProblems } = require('../utils/problemCache');
+const { buildUserSolveStats } = require('../utils/userStats');
 const { sendPasswordResetEmail, sendVerificationEmail } = require('../utils/email');
 const { writeAuditLog } = require('../utils/audit');
+const {
+  escapeRegex,
+  validateUsername,
+  findExistingUserByUsername,
+  generateUniqueUsername,
+} = require('../utils/username');
 const { OAuth2Client } = require('google-auth-library');
 
 const router = express.Router();
@@ -37,14 +48,24 @@ const signSessionToken = (user) =>
   );
 
 router.post('/signup', authRateLimiter, async (req, res) => {
-  const { username, email, password } = req.body;
+  const { username, email, password } = req.body || {};
 
   try {
+    const usernameCheck = validateUsername(username);
+    if (!usernameCheck.valid) {
+      return res.status(400).json({ msg: usernameCheck.msg });
+    }
+
     if (!password || password.length < 8) {
       return res.status(400).json({ msg: 'Password must be at least 8 characters long.' });
     }
     let user = await User.findOne({ email });
     if (user) return res.status(400).json({ msg: 'User already exists' });
+
+    const existingUsername = await findExistingUserByUsername(User, usernameCheck.username);
+    if (existingUsername) {
+      return res.status(409).json({ msg: 'Username is already taken.' });
+    }
 
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
@@ -54,7 +75,8 @@ router.post('/signup', authRateLimiter, async (req, res) => {
     const verificationTokenHashed = hashToken(verificationTokenPlain);
 
     user = new User({
-      username,
+      username: usernameCheck.username,
+      usernameLower: usernameCheck.usernameLower,
       email,
       password: hashedPassword,
       solvedProblems: [],
@@ -91,6 +113,9 @@ router.post('/signup', authRateLimiter, async (req, res) => {
       },
     });
   } catch (err) {
+    if (err && err.code === 11000) {
+      return res.status(409).json({ msg: 'Username or email is already in use.' });
+    }
     console.error(err.message);
     return res.status(500).send('Server error');
   }
@@ -144,6 +169,9 @@ router.post('/login', authRateLimiter, async (req, res) => {
 
     return res.json({ token, user: sanitizeUser(user) });
   } catch (err) {
+    if (err && err.code === 11000) {
+      return res.status(409).json({ msg: 'Username or email is already in use.' });
+    }
     console.error(err.message);
     return res.status(500).send('Server error');
   }
@@ -170,13 +198,16 @@ router.post('/google', authRateLimiter, async (req, res) => {
     let user = await User.findOne({ email });
 
     if (!user) {
-      // Create new user for Google login
+      // Create new user for Google login with guaranteed unique URL-safe handle
       const salt = await bcrypt.genSalt(10);
       const dummyPassword = await bcrypt.hash(Math.random().toString(36).slice(-8) + Math.random().toString(36).slice(-8), salt);
       const role = getRoleForEmail(email);
+      const uniqueHandle = await generateUniqueUsername(User, name || email.split('@')[0]);
 
       user = new User({
-        username: name || email.split('@')[0],
+        username: uniqueHandle,
+        usernameLower: uniqueHandle.toLowerCase(),
+        displayName: (name || '').trim(),
         email,
         password: dummyPassword,
         authProvider: 'google',
@@ -363,6 +394,88 @@ router.get('/me', auth, async (req, res) => {
   }
 });
 
+router.get('/username-available', async (req, res) => {
+  try {
+    const usernameCheck = validateUsername(req.query.username);
+    if (!usernameCheck.valid) {
+      return res.json({
+        available: false,
+        valid: false,
+        msg: usernameCheck.msg,
+      });
+    }
+
+    let excludeUserId = null;
+    const token = req.header('x-auth-token') || (req.header('Authorization') || '').replace(/^Bearer\s+/i, '');
+    if (token) {
+      try {
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        if (decoded && (decoded.userId || decoded.id)) {
+          excludeUserId = decoded.userId || decoded.id;
+        }
+      } catch {
+        // Treat invalid optional token cleanly as anonymous availability lookup
+      }
+    }
+
+    const existing = await findExistingUserByUsername(User, usernameCheck.username, excludeUserId);
+    return res.json({
+      available: !existing,
+      valid: true,
+      username: usernameCheck.username,
+      msg: existing ? 'Username is already taken.' : 'Username is available.',
+    });
+  } catch (err) {
+    console.error('Username availability check error:', err.message);
+    return res.status(500).json({ msg: 'Server Error' });
+  }
+});
+
+router.patch('/username', auth, async (req, res) => {
+  try {
+    const usernameCheck = validateUsername((req.body || {}).username);
+    if (!usernameCheck.valid) {
+      return res.status(400).json({ msg: usernameCheck.msg });
+    }
+
+    const user = await User.findById(req.userId).select('-password');
+    if (!user || !user.isActive) {
+      return res.status(401).json({ msg: 'Account access denied' });
+    }
+
+    const existing = await findExistingUserByUsername(User, usernameCheck.username, user._id);
+    if (existing) {
+      return res.status(409).json({ msg: 'Username is already taken.' });
+    }
+
+    const previousUsername = user.username;
+    user.username = usernameCheck.username;
+    user.usernameLower = usernameCheck.usernameLower;
+    await user.save();
+
+    clearLeaderboardCache();
+
+    await writeAuditLog(req, {
+      actorEmail: user.email,
+      action: 'auth.username_update',
+      entityType: 'user',
+      entityId: String(user._id),
+      metadata: { previousUsername, nextUsername: user.username },
+    });
+
+    return res.json({
+      msg: 'Username updated successfully',
+      user: sanitizeUser(user),
+    });
+  } catch (err) {
+    if (err && err.code === 11000) {
+      return res.status(409).json({ msg: 'Username is already taken.' });
+    }
+    console.error('Update username error:', err.message);
+    return res.status(500).json({ msg: 'Server Error' });
+  }
+});
+
 router.get('/leaderboard', async (req, res) => {
   try {
     let currentUsername = req.query.username || null;
@@ -396,7 +509,47 @@ router.get('/leaderboard', async (req, res) => {
   }
 });
 
-const escapeRegex = (str = '') => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+router.get(
+  '/stats/:username',
+  cors(createStatsCorsOptions()),
+  requireExternalApiKey,
+  async (req, res) => {
+  try {
+    const rawUsername = (req.params.username || '').trim();
+    if (!rawUsername) {
+      return res.status(400).json({ msg: 'Username is required' });
+    }
+
+    const user = await User.findOne({
+      $or: [
+        { usernameLower: rawUsername.toLowerCase() },
+        { username: { $regex: new RegExp(`^${escapeRegex(rawUsername)}$`, 'i') } },
+      ],
+      isActive: { $ne: false },
+    })
+      .select('username displayName solvedProblems solvedHistory')
+      .lean();
+
+    if (!user) {
+      return res.status(404).json({ msg: 'User not found' });
+    }
+
+    let problems = getCachedProblems();
+    if (!problems) {
+      problems = await Problem.find({ isDeleted: { $ne: true } })
+        .sort({ order: 1, id: 1 })
+        .lean();
+      setCachedProblems(problems);
+    }
+
+    const stats = buildUserSolveStats(user, problems);
+    res.setHeader('Cache-Control', 'private, max-age=60');
+    return res.json(stats);
+  } catch (err) {
+    console.error('Public user stats route error:', err.message);
+    return res.status(500).json({ msg: 'Server Error' });
+  }
+});
 
 router.get('/profile/:username', async (req, res) => {
   try {
@@ -406,10 +559,13 @@ router.get('/profile/:username', async (req, res) => {
     }
 
     const user = await User.findOne({
-      username: { $regex: new RegExp(`^${escapeRegex(rawUsername)}$`, 'i') },
+      $or: [
+        { usernameLower: rawUsername.toLowerCase() },
+        { username: { $regex: new RegExp(`^${escapeRegex(rawUsername)}$`, 'i') } },
+      ],
       isActive: { $ne: false },
     })
-      .select('username solvedProblems solvedHistory createdAt role')
+      .select('username displayName solvedProblems solvedHistory createdAt role')
       .lean();
 
     if (!user) {
@@ -516,6 +672,7 @@ router.get('/profile/:username', async (req, res) => {
     return res.json({
       user: {
         username: user.username,
+        displayName: user.displayName || '',
         role: user.role,
         createdAt: user.createdAt,
         level,

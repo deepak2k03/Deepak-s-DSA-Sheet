@@ -48,6 +48,9 @@ npm --prefix client run dev
 | `MONGODB_URI` | MongoDB connection string | `mongodb+srv://...` |
 | `JWT_SECRET` | Secret key for signing session tokens | `your-secure-jwt-secret` |
 | `CLIENT_URL` | Allowed CORS origin & client URL | `http://localhost:5173` |
+| `CORS_ALLOWED_ORIGINS` | Comma-separated global CORS allowlist (optional) | `https://dsa-sheet.vercel.app,https://careerquant.in` |
+| `CAREERQUANT_API_KEY` | Shared secret (`x-api-key`) guarding `/api/auth/stats/:username` | `<32-byte-hex-secret>` |
+| `CAREERQUANT_ALLOWED_ORIGINS` | Additional allowed CORS origins for `/api/auth/stats/:username` | `https://careerquant.in,https://www.careerquant.in` |
 | `GOOGLE_CLIENT_ID` | Google OAuth verification ID | `123456...apps.googleusercontent.com` |
 | `RESEND_API_KEY` | Resend API key for email delivery | `re_123456789...` |
 | `EMAIL_FROM` | Sender email address | `DSA Sheet <noreply@domain.com>` |

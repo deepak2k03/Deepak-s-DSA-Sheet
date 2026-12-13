@@ -16,7 +16,7 @@ This document breaks down the major functional modules within the client and ser
 - **`POTDPage.tsx`**: Daily challenge interface showing the Problem of the Day, streak counters, historical participation, and solution submission status.
 - **`VisualizersPage.tsx` & `VisualizerDetailPage.tsx`**: Interactive algorithm, data structure, and sheet problem visualizer hub with unified search, URL-synced pillar/category/status filters, grouped sections, and Coming Soon states for unpublished drafts. Embeds live visualizers inside `components/VisualizerFrame.tsx` with iframe sandboxing.
 - **`LeaderboardPage.tsx`**: Global competitive rankings displaying user scores, solved counts, levels, streaks, and platform badges. Clicking any learner opens `components/UserSolvedProblemsModal.tsx` showing their detailed profile and compact 2-column topic-wise solved problems.
-- **`ProfilePage.tsx`**: User profile management supporting both personal view (`/profile`) and public profile views (`/profile/:username`). Features a balanced top dashboard (Solved Progress & Difficulty breakdown alongside a separated month-by-month 12-month Activity Heatmap with year selector) and a dual-pane Master-Detail Curriculum & Solved Problems Explorer with topic navigation, responsive horizontal pill scrolling on mobile, live search, difficulty filters, compact 2-column problem cards, and pagination.
+- **`ProfilePage.tsx`**: User profile management supporting both personal view (`/profile`) with inline handle editing (`@username` availability & update) and public profile views (`/profile/:username`). Features a balanced top dashboard (Solved Progress & Difficulty breakdown alongside a separated month-by-month 12-month Activity Heatmap with year selector) and a dual-pane Master-Detail Curriculum & Solved Problems Explorer with topic navigation, responsive horizontal pill scrolling on mobile, live search, difficulty filters, compact 2-column problem cards, and pagination.
 - **`LoginPage.tsx`, `RegisterPage.tsx`, `ForgotPasswordPage.tsx`, `ResetPasswordPage.tsx`**: Authentication screens supporting email/password and Google OAuth.
 - **`SupportCreatorPage.tsx`**: Platform donation and community support page.
 
@@ -37,8 +37,8 @@ This document breaks down the major functional modules within the client and ser
 
 ### 2.1 Route Handlers (`server/routes/`)
 - **`routes/auth.js`**:
-  - Handles `/api/auth/signup`, `/api/auth/login`, `/api/auth/google`, `/api/auth/me`, `/api/auth/profile/:username`, `/api/auth/leaderboard`, password reset, and email verification.
-  - Enforces bcrypt hashing, rate limiting, and account lockout after repeated failures.
+  - Handles `/api/auth/signup`, `/api/auth/login`, `/api/auth/google`, `/api/auth/me`, `/api/auth/username-available`, `/api/auth/username`, `/api/auth/stats/:username`, `/api/auth/profile/:username`, `/api/auth/leaderboard`, password reset, and email verification.
+  - Enforces bcrypt hashing, rate limiting, unique handle validation, and account lockout after repeated failures.
 - **`routes/problems.js`**:
   - Public problem querying (`/api/problems`), topic-filtered queries, and individual problem retrieval.
   - User interaction endpoints: solve toggle (`/solve`), personal notes (`/notes`), and starred bookmarking (`/star`).
@@ -60,4 +60,6 @@ This document breaks down the major functional modules within the client and ser
 - **`tokenSecurity.js`**: Cryptographic token generation for password resets and hash verification.
 - **`rateLimiter.js`**: In-memory or Redis-compatible rate limiting for login attempts, registration, and sensitive endpoints.
 - **`topics.js`**: Canonical slug mapping preventing discrepancies between singular and plural forms (e.g. `basics` vs `basic`).
+- **`username.js`**: Handle validation (`^[a-zA-Z0-9][a-zA-Z0-9_-]{2,23}$`), reserved-word guards, and collision-free unique handle generation.
+- **`userStats.js` & `corsConfig.js`**: Lightweight difficulty-wise solved/total calculation (`buildUserSolveStats`) and environment-driven CORS allowlists (`createStatsCorsOptions`, `createGlobalCorsOptions`) for external integrations.
 

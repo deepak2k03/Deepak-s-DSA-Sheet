@@ -1,6 +1,7 @@
 export interface StoredUser {
   id?: string;
   username: string;
+  displayName?: string;
   email: string;
   solvedProblems?: string[];
   solvedHistory?: Array<{ problemId: string; solvedAt: string }>;

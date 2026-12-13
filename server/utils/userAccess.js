@@ -17,6 +17,7 @@ const getRoleForEmail = (email, fallbackRole = 'user') => {
 const sanitizeUser = (user) => ({
   id: user.id,
   username: user.username,
+  displayName: user.displayName || '',
   email: user.email,
   solvedProblems: user.solvedProblems || [],
   solvedHistory: user.solvedHistory || [],

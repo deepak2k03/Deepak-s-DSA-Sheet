@@ -2,6 +2,7 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const connectDB = require('./config/db');
+const { createGlobalCorsOptions } = require('./utils/corsConfig');
 const seedDefaultTopics = require('./utils/seedDefaultTopics');
 const seedDefaultVisualizers = require('./utils/seedDefaultVisualizers');
 const seedThreePillarVisualizers = require('./utils/seedThreePillarVisualizers');
@@ -10,7 +11,7 @@ const { globalRateLimiter } = require('./utils/rateLimiter');
 const app = express();
 
 app.use(express.json());
-app.use(cors());
+app.use(cors(createGlobalCorsOptions()));
 app.use(globalRateLimiter);
 
 // Lightweight health-check endpoint for UptimeRobot and deployment verification

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
 import { 
   Mail,
   Calendar,
@@ -17,13 +17,18 @@ import {
   Zap,
   CheckCircle2,
   ArrowRight,
+  Pencil,
+  Check,
 } from 'lucide-react';
 import AnimatedBackground from '../components/AnimatedBackground';
 import Footer from '../components/Footer';
 import { apiUrl } from '../config';
+import { getStoredToken, getStoredUser, updateStoredUser } from '../utils/auth';
 import { fetchPublicTopics } from '../utils/topicApi';
 import { getCanonicalTopicSlug } from '../utils/topics';
 import { buildMonthwiseHeatmap, getHeatmapIntensityLevel } from '../utils/heatmap';
+import { validateUsernameHandle } from '../utils/username';
+import { checkUsernameAvailability } from '../utils/usernameApi';
 import { type TopicDefinition } from '../data/topics';
 
 interface Problem {
@@ -40,6 +45,7 @@ interface Problem {
 
 interface UserData {
   username: string;
+  displayName?: string;
   email?: string;
   solvedProblems: string[];
   solvedHistory?: Array<{ problemId: string; solvedAt: string }>;
@@ -58,6 +64,7 @@ const PROBLEMS_PER_PAGE = 8;
 
 const ProfilePage: React.FC = () => {
   const { username: paramUsername } = useParams<{ username?: string }>();
+  const navigate = useNavigate();
   const [user, setUser] = useState<UserData | null>(null);
   const [allProblems, setAllProblems] = useState<Problem[]>([]);
   const [topicCatalog, setTopicCatalog] = useState<TopicDefinition[]>([]);
@@ -70,6 +77,14 @@ const ProfilePage: React.FC = () => {
   const [difficultyFilter, setDifficultyFilter] = useState<'All' | 'Easy' | 'Medium' | 'Hard'>('All');
   const [problemPage, setProblemPage] = useState(1);
   const [heatmapYear, setHeatmapYear] = useState<'rolling' | number>('rolling');
+  const [isEditingUsername, setIsEditingUsername] = useState(false);
+  const [usernameDraft, setUsernameDraft] = useState('');
+  const [usernameStatus, setUsernameStatus] = useState<{
+    state: 'idle' | 'checking' | 'available' | 'unavailable';
+    msg: string;
+  }>({ state: 'idle', msg: '' });
+  const [savingUsername, setSavingUsername] = useState(false);
+  const [usernameFeedback, setUsernameFeedback] = useState<{ type: 'error' | 'success'; msg: string } | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -97,6 +112,7 @@ const ProfilePage: React.FC = () => {
           if (isMounted) {
             setUser({
               username: profileData.user.username,
+              displayName: profileData.user.displayName,
               solvedProblems: profileData.user.solvedProblems || [],
               solvedHistory: profileData.user.solvedHistory || [],
               createdAt: profileData.user.createdAt,
@@ -147,6 +163,89 @@ const ProfilePage: React.FC = () => {
   useEffect(() => {
     setProblemPage(1);
   }, [selectedTopicSlug, problemSearch, difficultyFilter]);
+
+  useEffect(() => {
+    if (!isEditingUsername || !user) return;
+    const trimmed = usernameDraft.trim();
+    if (!trimmed || trimmed.toLowerCase() === user.username.toLowerCase()) {
+      const local = validateUsernameHandle(trimmed);
+      setUsernameStatus(
+        local.valid ? { state: 'idle', msg: '' } : { state: 'unavailable', msg: local.msg || 'Invalid username.' }
+      );
+      return;
+    }
+
+    const local = validateUsernameHandle(trimmed);
+    if (!local.valid) {
+      setUsernameStatus({ state: 'unavailable', msg: local.msg || 'Invalid username.' });
+      return;
+    }
+
+    const controller = new AbortController();
+    setUsernameStatus({ state: 'checking', msg: 'Checking availability...' });
+    const timer = window.setTimeout(async () => {
+      try {
+        const result = await checkUsernameAvailability(trimmed, getStoredToken(), controller.signal);
+        setUsernameStatus({
+          state: result.available ? 'available' : 'unavailable',
+          msg: result.msg,
+        });
+      } catch (err: any) {
+        if (err?.name !== 'AbortError') {
+          setUsernameStatus({ state: 'idle', msg: '' });
+        }
+      }
+    }, 300);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [isEditingUsername, usernameDraft, user]);
+
+  const handleSaveUsername = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    const check = validateUsernameHandle(usernameDraft);
+    if (!check.valid) {
+      setUsernameFeedback({ type: 'error', msg: check.msg || 'Invalid username.' });
+      return;
+    }
+
+    const token = getStoredToken();
+    if (!token) return;
+
+    setSavingUsername(true);
+    setUsernameFeedback(null);
+    try {
+      const res = await fetch(apiUrl('/api/auth/username'), {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-auth-token': token,
+        },
+        body: JSON.stringify({ username: check.username }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.msg || 'Failed to update username.');
+      }
+
+      const updatedUsername = data.user?.username || check.username;
+      setUser((curr) => (curr ? { ...curr, username: updatedUsername } : curr));
+      updateStoredUser((curr) => ({ ...curr, username: updatedUsername }));
+      setIsEditingUsername(false);
+      setUsernameFeedback({ type: 'success', msg: 'Username updated.' });
+      window.setTimeout(() => setUsernameFeedback(null), 3000);
+      if (paramUsername) {
+        navigate(`/profile/${encodeURIComponent(updatedUsername)}`, { replace: true });
+      }
+    } catch (err: any) {
+      setUsernameFeedback({ type: 'error', msg: err.message || 'Failed to update username.' });
+    } finally {
+      setSavingUsername(false);
+    }
+  };
 
   const heatmapData = useMemo(() => {
     if (!user) {
@@ -337,6 +436,12 @@ const ProfilePage: React.FC = () => {
   const joinDate = new Date(user.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
   const totalProblemsCount = allProblems.length;
   const overallCompletionPct = totalProblemsCount > 0 ? ((user.solvedProblems.length / totalProblemsCount) * 100).toFixed(1) : '0';
+  const storedUser = getStoredUser();
+  const isOwnProfile =
+    Boolean(getStoredToken()) &&
+    (!paramUsername ||
+      (Boolean(storedUser?.username) &&
+        storedUser!.username.toLowerCase() === user.username.toLowerCase()));
 
   return (
     <div className="page-shell">
@@ -367,7 +472,86 @@ const ProfilePage: React.FC = () => {
                       {user.role}
                     </span>
                   )}
+                  {isOwnProfile && !isEditingUsername && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUsernameDraft(user.username);
+                        setUsernameFeedback(null);
+                        setIsEditingUsername(true);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-default)] bg-[var(--bg-base)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition"
+                    >
+                      <Pencil size={11} />
+                      <span>Edit username</span>
+                    </button>
+                  )}
                 </div>
+
+                {isOwnProfile && isEditingUsername && (
+                  <form onSubmit={handleSaveUsername} className="mt-2.5 space-y-1.5 max-w-md">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        value={usernameDraft}
+                        onChange={(e) => setUsernameDraft(e.target.value)}
+                        placeholder="new_username"
+                        minLength={3}
+                        maxLength={24}
+                        autoFocus
+                        className="flex-1 min-w-[180px] rounded-lg border border-[var(--border-default)] bg-[var(--bg-base)] px-3 py-1.5 text-xs sm:text-sm text-[var(--text-primary)] outline-none focus:border-[var(--text-primary)]"
+                      />
+                      <button
+                        type="submit"
+                        disabled={savingUsername || usernameStatus.state === 'unavailable'}
+                        className="button-primary !px-3 !py-1.5 text-xs disabled:opacity-50"
+                      >
+                        <Check size={13} />
+                        <span>{savingUsername ? 'Saving...' : 'Save'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsEditingUsername(false);
+                          setUsernameFeedback(null);
+                        }}
+                        className="button-secondary !px-3 !py-1.5 text-xs"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                    <p
+                      className={`text-xs ${
+                        usernameStatus.state === 'unavailable'
+                          ? 'text-rose-600 dark:text-rose-400'
+                          : usernameStatus.state === 'available'
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-[var(--text-muted)]'
+                      }`}
+                    >
+                      {usernameStatus.msg || '3–24 chars: letters, numbers, underscores, or hyphens.'}
+                    </p>
+                  </form>
+                )}
+
+                {isOwnProfile && !isEditingUsername && !validateUsernameHandle(user.username).valid && (
+                  <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+                    Your current username contains spaces or unsupported characters. Set a URL-safe username to share your profile and API stats cleanly.
+                  </p>
+                )}
+
+                {usernameFeedback && (
+                  <p
+                    className={`mt-1.5 text-xs font-medium ${
+                      usernameFeedback.type === 'error'
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : 'text-emerald-600 dark:text-emerald-400'
+                    }`}
+                  >
+                    {usernameFeedback.msg}
+                  </p>
+                )}
+
                 <div className="mt-1.5 flex items-center gap-4 text-xs sm:text-sm text-[var(--text-secondary)] flex-wrap">
                   {user.email && (
                     <span className="flex items-center gap-1.5">
