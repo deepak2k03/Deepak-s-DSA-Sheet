@@ -20,6 +20,7 @@ All endpoints are prefixed with `/api`. Protected routes require an `Authorizati
 | `GET` | `/api/auth/me` | Auth | Fetch currently authenticated user profile and solved progress. |
 | `GET` | `/api/auth/username-available` | Public | Check handle validity and availability (`?username=...`). |
 | `PATCH` | `/api/auth/username` | Auth | Update the authenticated user's unique handle (`{ username }`). |
+| `PATCH` | `/api/auth/platform-profiles` | Auth | Save or clear coding platform usernames (`{ platform, username }` or `{ platformProfiles }`). |
 | `GET` | `/api/auth/stats/:username` | API Key (`x-api-key`) | Lightweight summary of sheet totals and solved counts (`Easy`/`Medium`/`Hard`), protected by `CAREERQUANT_API_KEY` and restricted CORS. |
 | `GET` | `/api/auth/profile/:username` | Public | Fetch public user profile and full topic-wise breakdown of solved problems. |
 | `GET` | `/api/auth/leaderboard` | Public | Retrieve cached global rankings, levels, and solved stats. |
@@ -35,9 +36,23 @@ All endpoints are prefixed with `/api`. Protected routes require an `Authorizati
 | `GET` | `/api/problems/single/:id` | Public | Fetch a single problem by ID or problemNumber. |
 | `GET` | `/api/problems/potd` | Public | Fetch the active Problem of the Day challenge. |
 | `GET` | `/api/problems/:topic` | Public | Fetch problems belonging to a canonical topic slug. |
-| `POST` | `/api/problems/sync` | Auth | Toggle problem solved status, recalculating XP, level, and streak. |
+| `POST` | `/api/problems/sync` | Auth | Toggle personal `SELF_REPORTED` completion for non-LeetCode/GFG problems (`403 VERIFICATION_REQUIRED` for unverified LeetCode/GFG problems) or untick any completed problem (clears verification evidence and requires solving again within 24h to re-verify). |
+| `GET` | `/api/problems/:problemId/verification` | Auth | Retrieve external verification status, platform mappings, and evidence for a problem. |
+| `POST` | `/api/problems/:problemId/verify` | Auth | Verify that specific single problem on demand (submission must be accepted within the last 24 hours; never syncs other problems). |
 | `POST` | `/api/problems/sync-revision` | Auth | Toggle problem revision bookmark. |
 | `POST` | `/api/problems/sync-note` | Auth | Save personal user notes/markdown for a specific problem. |
+
+---
+
+## 2.1 Coding Profiles & External Verification (`/api/coding-profiles`)
+
+| Method | Endpoint | Access | Description |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/coding-profiles` | Auth | Fetch connected LeetCode/GFG accounts, provider flags, and pending challenges. |
+| `POST` | `/api/coding-profiles/connect` | Auth | Link a LeetCode or GFG handle (`{ platform, username }`) in unverified state. |
+| `POST` | `/api/coding-profiles/verify-ownership/start` | Auth | Issue a short-lived single-use `CQ-VERIFY-XXXXXX` bio token (`15m` TTL). |
+| `POST` | `/api/coding-profiles/verify-ownership` | Auth | Verify public bio token via adapter or queue for admin `MANUAL_REVIEW` when disabled/unavailable. |
+| `DELETE` | `/api/coding-profiles/:id` | Auth | Disconnect a linked account, suspend its evidence eligibility, and recalculate leaderboard scores. |
 
 ---
 
@@ -105,4 +120,14 @@ All endpoints are prefixed with `/api`. Protected routes require an `Authorizati
 - `GET /api/admin/leaderboard/settings`: Get current leaderboard scoring parameters.
 - `PUT /api/admin/leaderboard/settings`: Update scoring weights and formulas.
 - `POST /api/admin/leaderboard/refresh`: Force clear leaderboard in-memory cache and recompute rankings.
+
+### 5.7 External Verification & Mappings
+- `GET /api/admin/verification/overview`: Provider flags, pending manual reviews, 24h failure count, and unmapped problem count.
+- `POST /api/admin/verification/providers`: Toggle `LEETCODE` / `GFG` verification flags and cooldown seconds.
+- `GET /api/admin/verification/connections`: List connected platform accounts with ownership filters.
+- `PATCH /api/admin/verification/connections/:connectionId/review`: Approve manual ownership or revoke connection & suspend its leaderboard evidence.
+- `GET /api/admin/verification/sync-logs`: Inspect user synchronization outcomes and errors.
+- `GET /api/admin/verification/evidence`: Browse verified submission evidence records.
+- `PATCH /api/admin/verification/evidence/:evidenceId/revoke`: Revoke fraudulent verified evidence and recompute user leaderboard eligibility.
+- `PUT /api/admin/verification/problems/:problemId/mappings`: Override or fix `externalReferences` for a problem.
 

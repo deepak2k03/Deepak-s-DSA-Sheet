@@ -27,7 +27,7 @@ DSA Sheet/
 │   ├── public/                 # Static web assets (favicons, icons)
 │   │   └── visualizers/        # Standalone HTML animation assets & local fallbacks
 │   ├── src/                    # Frontend source code
-│   │   ├── components/         # Reusable UI components (Navbar, Modal, VisualizerFrame)
+│   │   ├── components/         # Reusable UI components (Navbar, Modal, VisualizerFrame, CodingProfilesCard)
 │   │   ├── contexts/           # React context providers (AuthContext.tsx)
 │   │   ├── data/               # Static initial configurations and defaults
 │   │   ├── pages/              # Top-level route pages (Topics, POTD, Profile)
@@ -41,9 +41,10 @@ DSA Sheet/
 │   │   │   │   ├── AdminTopicsTab.tsx
 │   │   │   │   ├── AdminUIPrimitives.tsx
 │   │   │   │   ├── AdminUsersTab.tsx
+│   │   │   │   ├── AdminVerificationTab.tsx
 │   │   │   │   └── AdminVisualizersTab.tsx
 │   │   │   └── AdminPage.tsx   # Parent admin layout shell and tab router
-│   │   ├── utils/              # Client utility functions (slug normalization, heatmap, username, level)
+│   │   ├── utils/              # Client utility functions (slug normalization, heatmap, username, level, platformProfiles, codingProfilesApi, verification)
 │   │   ├── App.tsx             # Main routing and provider root
 │   │   ├── index.css           # Tailwind CSS directives and custom styling tokens
 │   │   └── main.tsx            # DOM mounting and bootstrap
@@ -69,11 +70,12 @@ DSA Sheet/
 │   ├── config/                 # Database connection and environment initializers
 │   ├── data/                   # Seed files and initial data fixtures
 │   ├── middleware/             # Express middlewares (auth.js, admin.js, externalApiKey.js)
-│   ├── models/                 # Mongoose models (User, Problem, Topic, Visualizer, etc.)
-│   ├── routes/                 # Express route definitions (admin, auth, problems, etc.)
-│   ├── scripts/                # Database migrations and administrative scripts
+│   ├── models/                 # Mongoose models (User, Problem, Topic, Visualizer, CodingPlatformConnection, CodingAccountVerificationChallenge, ProblemVerificationEvidence, UserProblemProgress, PlatformSyncLog, etc.)
+│   ├── routes/                 # Express route definitions (admin, auth, codingProfiles, problems, etc.)
+│   ├── scripts/                # Database migrations and administrative scripts (populateExternalReferences, migrateUserProgress, migrateUsernames)
+│   ├── services/verification/  # ExternalVerificationService + LeetCodeVerificationAdapter + GFGVerificationAdapter
 │   ├── tests/                  # Server unit and integration tests (`node --test`)
-│   ├── utils/                  # Server utilities (cache, audit, rate limiter, email)
+│   ├── utils/                  # Server utilities (cache, audit, rate limiter, email, platformProfiles, externalProblemMapper, verificationConfig, verificationTokens)
 │   ├── AGENTS.md               # Scoped server development rules
 │   ├── index.js                # Server entry point and HTTP listener
 │   └── package.json            # Server dependencies and test scripts

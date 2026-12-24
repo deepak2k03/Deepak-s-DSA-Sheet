@@ -6,9 +6,10 @@ This directory houses the Node.js + Express 5 + MongoDB backend for **DSA Sheet*
 - `index.js`: Server entrypoint, middleware mounting, database connection, default topic and visualizer seeding, port listener.
 - `config/`: `db.js` (Mongoose connection), `r2.js` (AWS SDK S3 client configured for Cloudflare R2).
 - `models/`: Mongoose schemas (`User`, `Problem`, `Topic`, `POTD`, `Visualizer`, `VisualizerCategory`, `AuditLog`, `Settings`).
-- `routes/`: Express route modules (`auth.js`, `problems.js`, `topics.js`, `visualizers.js`, `admin.js`).
+- `routes/`: Express route modules (`auth.js`, `codingProfiles.js`, `problems.js`, `topics.js`, `visualizers.js`, `admin.js`).
+- `services/verification/`: Pluggable `ExternalVerificationService` with `LeetCodeVerificationAdapter` and `GFGVerificationAdapter`.
 - `middleware/`: `auth.js` (JWT verification & token decoding), `admin.js` (admin role check).
-- `utils/`: `audit.js`, `email.js`, `leaderboardCache.js`, `leaderboardService.js`, `problemCache.js`, `rateLimiter.js`, `tokenSecurity.js`, `topics.js`, `userAccess.js`.
+- `utils/`: `audit.js`, `email.js`, `externalProblemMapper.js`, `leaderboardCache.js`, `leaderboardService.js`, `platformProfiles.js`, `problemCache.js`, `rateLimiter.js`, `tokenSecurity.js`, `topics.js`, `userAccess.js`, `username.js`, `userStats.js`, `verificationConfig.js`, `verificationTokens.js`.
 - `tests/`: Automated unit tests executed with the native Node.js test runner (`node --test tests/**/*.test.js`).
 
 ## Rules & Coding Standards

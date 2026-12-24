@@ -46,6 +46,7 @@ import { AdminProblemsTab, type AdminProblem, type ProblemFormState } from './ad
 import { AdminPOTDTab } from './admin/AdminPOTDTab';
 import { AdminLeaderboardTab, type LeaderboardConfigState } from './admin/AdminLeaderboardTab';
 import { AdminVisualizersTab } from './admin/AdminVisualizersTab';
+import { AdminVerificationTab } from './admin/AdminVerificationTab';
 
 import { ProblemSolutionModal } from './admin/modals/ProblemSolutionModal';
 import { VisualizerSettingsModal, type VisualizerFormState } from './admin/modals/VisualizerSettingsModal';
@@ -54,7 +55,7 @@ import { VisualizerReplaceModal } from './admin/modals/VisualizerReplaceModal';
 import { VisualizerPreviewModal } from './admin/modals/VisualizerPreviewModal';
 import { CategoryManagerModal } from './admin/modals/CategoryManagerModal';
 
-type AdminTab = 'overview' | 'topics' | 'problems' | 'visualizers' | 'users' | 'potd' | 'leaderboard' | 'audit';
+type AdminTab = 'overview' | 'topics' | 'problems' | 'visualizers' | 'users' | 'potd' | 'leaderboard' | 'verification' | 'audit';
 
 interface PaginationData {
   page: number;
@@ -1354,6 +1355,7 @@ const AdminPage: React.FC = () => {
     { id: 'users', label: 'Users & Access', icon: <Users size={16} />, badge: usersPagination.total || users.length },
     { id: 'potd', label: 'POTD Control', icon: <Flame size={16} /> },
     { id: 'leaderboard', label: 'Leaderboard', icon: <Trophy size={16} /> },
+    { id: 'verification', label: 'Verification', icon: <Shield size={16} /> },
     { id: 'audit', label: 'Audit Log', icon: <Shield size={16} /> },
   ];
 
@@ -1624,6 +1626,15 @@ const AdminPage: React.FC = () => {
             refreshingLeaderboard={refreshingLeaderboard}
             leaderboardLastCache={leaderboardLastCache}
             leaderboardSummary={leaderboardSummary}
+          />
+        )}
+
+        {activeTab === 'verification' && (
+          <AdminVerificationTab
+            problems={problems}
+            onProblemsRefresh={() => loadAdminData(true)}
+            setNotice={withNotice}
+            setError={setError}
           />
         )}
           </>

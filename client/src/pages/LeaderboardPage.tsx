@@ -595,6 +595,15 @@ const LeaderboardPage: React.FC = () => {
             )}
 
             {/* ========================================================= */}
+            {/* VERIFIED LEADERBOARD POLICY NOTICE */}
+            {/* ========================================================= */}
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs text-[var(--text-secondary)] flex flex-wrap items-center justify-center text-center gap-2">
+              <span>
+                Leaderboard rankings are based on <strong className="text-emerald-600 dark:text-emerald-400">verified problem completions</strong>. Manually marked problems contribute only to personal progress.
+              </span>
+            </div>
+
+            {/* ========================================================= */}
             {/* CONTROLS: FILTERS & USERNAME SEARCH */}
             {/* ========================================================= */}
             <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
@@ -708,7 +717,7 @@ const LeaderboardPage: React.FC = () => {
                         )}
                         <th className="py-2.5 px-3">
                           <span className="inline-flex items-center gap-1">
-                            Solved <ArrowUpDown size={11} className="text-[var(--text-muted)]" />
+                            Verified Solved <ArrowUpDown size={11} className="text-[var(--text-muted)]" />
                           </span>
                         </th>
                         {settings?.showStreakColumn !== false && (

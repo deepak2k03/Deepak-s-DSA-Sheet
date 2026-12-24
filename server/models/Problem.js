@@ -23,6 +23,13 @@ const problemSchema = new mongoose.Schema({
       code: String
     }]
   }],
+  externalReferences: [{
+    platform: { type: String, enum: ['LEETCODE', 'GFG'], required: true },
+    slug: { type: String, required: true, trim: true, lowercase: true },
+    externalProblemId: { type: String, trim: true, default: '' },
+    sourceUrl: { type: String, trim: true, default: '' },
+    verifiedMapping: { type: Boolean, default: true },
+  }],
   order: { type: Number, default: 0 },
   isDeleted: { type: Boolean, default: false },
   deletedAt: { type: Date, default: null },
@@ -31,5 +38,6 @@ const problemSchema = new mongoose.Schema({
 
 problemSchema.index({ isDeleted: 1, order: 1, id: 1 });
 problemSchema.index({ topic: 1, isDeleted: 1, order: 1 });
+problemSchema.index({ 'externalReferences.platform': 1, 'externalReferences.slug': 1 });
 
 module.exports = mongoose.model('Problem', problemSchema);

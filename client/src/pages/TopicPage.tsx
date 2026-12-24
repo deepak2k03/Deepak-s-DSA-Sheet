@@ -1,12 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, ArrowLeft, CheckCircle2, Code2, ExternalLink, Filter, Globe, Lock, Youtube, Star, FileText, X, Search } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Check, CheckCircle2, Code2, ExternalLink, Filter, Globe, Loader2, Lock, ShieldAlert, ShieldCheck, Youtube, Star, FileText, X, Search } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { Link, useParams } from 'react-router-dom';
 import AnimatedBackground from '../components/AnimatedBackground';
 import Footer from '../components/Footer';
 import { apiUrl } from '../config';
 import { defaultTopics, getTopicIcon, type TopicDefinition } from '../data/topics';
-import { updateStoredUser } from '../utils/auth';
+import { updateStoredUser, type UserProblemProgressItem } from '../utils/auth';
+import { verifyProblemCompletion } from '../utils/codingProfilesApi';
+import {
+  formatSyncErrorMessage,
+  requiresExternalVerificationForProblem,
+  resolveProblemCompletionState,
+  type ProblemProgressSummary,
+} from '../utils/verification';
 import { fetchPublicTopics } from '../utils/topicApi';
 import { getCanonicalTopicSlug } from '../utils/topics';
 
@@ -22,6 +29,7 @@ interface Problem {
   hasVisualizer?: boolean;
   difficulty: 'Easy' | 'Medium' | 'Hard';
   topic: string;
+  externalReferences?: Array<{ platform: string; slug: string; verifiedMapping?: boolean }>;
 }
 
 const difficultyStyle: Record<string, string> = { 
@@ -36,17 +44,35 @@ const TopicPage: React.FC = () => {
   const [problems, setProblems] = useState<Problem[]>([]);
   const [catalog, setCatalog] = useState<TopicDefinition[]>(defaultTopics);
   const [solved, setSolved] = useState<string[]>([]);
+  const [progressMap, setProgressMap] = useState<Map<number, ProblemProgressSummary>>(() => new Map());
+  const [pendingVerifyIds, setPendingVerifyIds] = useState<Set<number>>(() => new Set());
+  const [unavailableVerifyIds, setUnavailableVerifyIds] = useState<Set<number>>(() => new Set());
   const [revisions, setRevisions] = useState<string[]>([]);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [editingNote, setEditingNote] = useState<{ id: string, text: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [syncMessage, setSyncMessage] = useState('');
+  const [authNotice, setAuthNotice] = useState('');
+  const [feedbackModal, setFeedbackModal] = useState<{
+    title: string;
+    message: string;
+    variant: 'success' | 'warning' | 'error';
+    problemLink?: string;
+  } | null>(null);
   const [authenticated, setAuthenticated] = useState(false);
   const [filter, setFilter] = useState<'All' | 'Easy' | 'Medium' | 'Hard'>('All');
   const [statusFilter, setStatusFilter] = useState<'all' | 'unsolved' | 'revision'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const topic = catalog.find(item => item.slug === normalizedSlug);
+
+  useEffect(() => {
+    if (!feedbackModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFeedbackModal(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [feedbackModal]);
 
   useEffect(() => {
     const load = async () => {
@@ -66,6 +92,13 @@ const TopicPage: React.FC = () => {
           if (userResponse.ok) {
             const userData = await userResponse.json();
             setSolved(userData.solvedProblems?.map(String) || []);
+            if (Array.isArray(userData.problemProgress)) {
+              const pMap = new Map<number, ProblemProgressSummary>();
+              for (const item of userData.problemProgress as UserProblemProgressItem[]) {
+                pMap.set(Number(item.problemId), item);
+              }
+              setProgressMap(pMap);
+            }
             setRevisions(userData.revisionProblems?.map(String) || []);
             
             const notesMap: Record<string, string> = {};
@@ -75,7 +108,7 @@ const TopicPage: React.FC = () => {
             setNotes(notesMap);
           } else {
             setAuthenticated(false);
-            setSyncMessage('Your session has expired. Please log in again to save progress.');
+            setAuthNotice('Your session has expired. Please log in again to save progress.');
           }
         }
       } catch (loadError) { console.error(loadError); setError('Could not load data. Please refresh.'); }
@@ -86,29 +119,118 @@ const TopicPage: React.FC = () => {
 
   const toggleProblem = async (id: number) => {
     if (!authenticated) return;
-    setSyncMessage('');
     const value = String(id); const before = [...solved];
     setSolved(current => current.includes(value) ? current.filter(item => item !== value) : [...current, value]);
     try {
       const response = await fetch(apiUrl('/api/problems/sync'), { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-auth-token': localStorage.getItem('token') || '' }, body: JSON.stringify({ problemId: value }) });
       if (!response.ok) {
         const data = await response.json().catch(() => null);
-        if (response.status === 401 || response.status === 403) {
+        if (response.status === 401) {
           setAuthenticated(false);
-          setSyncMessage(data?.msg || 'Your session has expired. Please log in again to save progress.');
+          setAuthNotice(data?.msg || 'Your session has expired. Please log in again to save progress.');
         } else {
-          setSyncMessage(data?.msg || 'Could not save this update. Please try again.');
+          setFeedbackModal({
+            title: 'Verification Required',
+            message: data?.msg || 'Could not save this update. Please try again.',
+            variant: response.status === 403 ? 'warning' : 'error',
+          });
         }
         throw new Error('Sync failed');
       }
       const updated = (await response.json()).map(String);
-      setSolved(updated); updateStoredUser(user => ({ ...user, solvedProblems: updated }));
+      setSolved(updated);
+      const isNowSolved = updated.includes(value);
+      if (!isNowSolved) {
+        setProgressMap((prev) => {
+          if (!prev.has(id)) return prev;
+          const next = new Map(prev);
+          next.delete(id);
+          return next;
+        });
+      }
+      updateStoredUser((user) => ({
+        ...user,
+        solvedProblems: updated,
+        verifiedProblemIds: isNowSolved
+          ? user.verifiedProblemIds
+          : (user.verifiedProblemIds || []).filter((pid) => pid !== value),
+      }));
     } catch (syncError) { console.error(syncError); setSolved(before); }
+  };
+
+  const handleVerifyProblem = async (problem: Problem) => {
+    if (!authenticated) return;
+    const pid = problem.id;
+    setPendingVerifyIds((prev) => new Set(prev).add(pid));
+    setUnavailableVerifyIds((prev) => {
+      const next = new Set(prev);
+      next.delete(pid);
+      return next;
+    });
+
+    try {
+      const result = await verifyProblemCompletion(pid);
+      if (result.verified) {
+        const verifiedEntry: ProblemProgressSummary = {
+          problemId: pid,
+          personalCompletionStatus: 'VERIFIED',
+          verificationStatus: 'VERIFIED',
+          leaderboardEligible: true,
+          verifiedPlatforms: result.verifiedPlatforms || [],
+          verifiedAt: result.verifiedAt || new Date().toISOString(),
+        };
+        setProgressMap((prev) => {
+          const next = new Map(prev);
+          next.set(pid, verifiedEntry);
+          return next;
+        });
+        setSolved((curr) => (curr.includes(String(pid)) ? curr : [...curr, String(pid)]));
+        updateStoredUser((user) => ({
+          ...user,
+          solvedProblems: user.solvedProblems?.includes(String(pid))
+            ? user.solvedProblems
+            : [...(user.solvedProblems || []), String(pid)],
+          verifiedProblemIds: user.verifiedProblemIds?.includes(String(pid))
+            ? user.verifiedProblemIds
+            : [...(user.verifiedProblemIds || []), String(pid)],
+        }));
+        setFeedbackModal({
+          title: problem.title,
+          message: result.msg,
+          variant: 'success',
+        });
+      } else {
+        if (result.errorCode === 'PROVIDER_UNAVAILABLE' || result.errorCode === 'NETWORK_FAILURE') {
+          setUnavailableVerifyIds((prev) => new Set(prev).add(pid));
+        }
+        setFeedbackModal({
+          title: problem.title,
+          message: formatSyncErrorMessage(result.errorCode, result.msg),
+          variant:
+            result.errorCode === 'NETWORK_FAILURE' || result.errorCode === 'PROVIDER_UNAVAILABLE'
+              ? 'error'
+              : 'warning',
+          problemLink: problem.link,
+        });
+      }
+    } catch {
+      setUnavailableVerifyIds((prev) => new Set(prev).add(pid));
+      setFeedbackModal({
+        title: problem.title,
+        message: formatSyncErrorMessage('NETWORK_FAILURE'),
+        variant: 'error',
+      });
+    } finally {
+      setPendingVerifyIds((prev) => {
+        const next = new Set(prev);
+        next.delete(pid);
+        return next;
+      });
+    }
   };
 
   const toggleRevision = async (id: number) => {
     if (!authenticated) return;
-    setSyncMessage('');
     const value = String(id);
     const before = [...revisions];
     setRevisions(current => current.includes(value) ? current.filter(item => item !== value) : [...current, value]);
@@ -124,7 +246,11 @@ const TopicPage: React.FC = () => {
     } catch (error) {
       console.error(error);
       setRevisions(before);
-      setSyncMessage('Could not sync revision status.');
+      setFeedbackModal({
+        title: 'Sync Error',
+        message: 'Could not sync revision status.',
+        variant: 'error',
+      });
     }
   };
 
@@ -158,14 +284,22 @@ const TopicPage: React.FC = () => {
     } catch (error) {
       console.error(error);
       setNotes(beforeNotes);
-      setSyncMessage('Could not save note.');
+      setFeedbackModal({
+        title: 'Save Error',
+        message: 'Could not save note.',
+        variant: 'error',
+      });
     }
   };
 
   const stats = useMemo(() => {
     const count = (level?: string) => { const list = level ? problems.filter(item => item.difficulty === level) : problems; return { total: list.length, solved: list.filter(item => solved.includes(String(item.id))).length }; };
-    return { Total: count(), Easy: count('Easy'), Medium: count('Medium'), Hard: count('Hard') };
-  }, [problems, solved]);
+    const verifiedCount = problems.filter((item) => {
+      const p = progressMap.get(item.id);
+      return Boolean(p && p.leaderboardEligible && p.verificationStatus === 'VERIFIED');
+    }).length;
+    return { Total: count(), Easy: count('Easy'), Medium: count('Medium'), Hard: count('Hard'), verifiedCount };
+  }, [problems, solved, progressMap]);
   
   const visible = problems.filter(item => {
     if (filter !== 'All' && item.difficulty !== filter) return false;
@@ -216,7 +350,7 @@ const TopicPage: React.FC = () => {
 
             {/* In Front of "Learning track": 4 Redesigned Stat Cards */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5 w-full lg:w-auto lg:flex-1 lg:max-w-[620px] xl:max-w-[700px] 2xl:max-w-[760px] lg:ml-auto">
-              <StatCard label="TOTAL" solved={stats.Total.solved} total={stats.Total.total} variant="total" />
+              <StatCard label="TOTAL" solved={stats.Total.solved} verified={stats.verifiedCount} total={stats.Total.total} variant="total" />
               <StatCard label="EASY" solved={stats.Easy.solved} total={stats.Easy.total} variant="easy" />
               <StatCard label="MEDIUM" solved={stats.Medium.solved} total={stats.Medium.total} variant="medium" />
               <StatCard label="HARD" solved={stats.Hard.solved} total={stats.Hard.total} variant="hard" />
@@ -243,17 +377,11 @@ const TopicPage: React.FC = () => {
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-4 text-sm text-[var(--text-primary)] shadow-[var(--shadow-sm)]">
             <div className="flex items-center gap-3">
               <Lock size={18} className="text-[var(--text-muted)] shrink-0" />
-              <p><strong>Track your progress.</strong> {syncMessage || 'Log in to save completed problems permanently.'}</p>
+              <p><strong>Track your progress.</strong> {authNotice || 'Log in to save completed problems permanently.'}</p>
             </div>
             <Link to="/login" className="button-primary !py-1.5 !px-3.5 text-xs font-semibold shrink-0">
               Log in
             </Link>
-          </div>
-        )}
-        
-        {!loading && authenticated && syncMessage && (
-          <div className="mb-6 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm font-medium text-rose-800 dark:border-rose-900/30 dark:bg-rose-950/30 dark:text-rose-200">
-            {syncMessage}
           </div>
         )}
         
@@ -310,23 +438,71 @@ const TopicPage: React.FC = () => {
             {/* Mobile Card List */}
             <div className="md:hidden divide-y divide-[var(--border-subtle)]">
               {visible.length ? visible.map((problem, index) => {
-                const complete = solved.includes(String(problem.id));
+                const requiresVerify = requiresExternalVerificationForProblem(problem);
+                const resolved = resolveProblemCompletionState(
+                  problem.id,
+                  solved,
+                  progressMap,
+                  pendingVerifyIds,
+                  unavailableVerifyIds,
+                  requiresVerify
+                );
+                const complete = resolved.state === 'VERIFIED' || resolved.state === 'SELF_REPORTED';
+                const isVerified = resolved.state === 'VERIFIED';
+                const isPending = resolved.state === 'PENDING';
+                const isUnavailable = resolved.state === 'UNAVAILABLE';
                 const isRevision = revisions.includes(String(problem.id));
                 const hasNote = !!notes[String(problem.id)];
+                const handleCheckAction = () => {
+                  if (requiresVerify) {
+                    if (isVerified || complete) {
+                      toggleProblem(problem.id);
+                    } else {
+                      handleVerifyProblem(problem);
+                    }
+                    return;
+                  }
+                  toggleProblem(problem.id);
+                };
                 return (
-                  <div key={problem.id} className={`p-4 space-y-3 ${complete ? 'bg-[var(--bg-surface-muted)]/40 opacity-80' : ''}`}>
+                  <div key={problem.id} className={`p-4 space-y-3 ${complete ? 'bg-[var(--bg-surface-muted)]/40 opacity-90' : ''}`}>
                     <div className="flex items-start gap-3">
                       <button
-                        onClick={() => toggleProblem(problem.id)}
-                        disabled={!authenticated}
-                        aria-label={`Mark ${problem.title} as solved`}
+                        onClick={handleCheckAction}
+                        disabled={!authenticated || isPending}
+                        title={resolved.tooltip}
+                        aria-label={
+                          requiresVerify && !isVerified && !complete
+                            ? `Verify ${problem.title} solution`
+                            : `Mark ${problem.title} as solved`
+                        }
                         className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-all ${
-                          complete
-                            ? 'border-[var(--text-primary)] bg-[var(--text-primary)] text-[var(--text-inverted)]'
-                            : 'border-[var(--border-strong)] text-transparent'
+                          isPending
+                            ? 'border-amber-500/60 bg-amber-500/10 text-amber-500'
+                            : isVerified
+                              ? 'border-emerald-600 bg-emerald-600 text-white'
+                              : isUnavailable
+                                ? 'border-amber-500 bg-amber-500/15 text-amber-600'
+                                : complete
+                                  ? 'border-[var(--border-strong)] bg-[var(--bg-surface-muted)] text-[var(--text-secondary)]'
+                                  : requiresVerify
+                                    ? 'border-amber-500/50 text-amber-500/70 hover:border-emerald-500'
+                                    : 'border-[var(--border-strong)] text-transparent'
                         } ${!authenticated ? 'cursor-not-allowed opacity-50' : ''}`}
                       >
-                        <CheckCircle2 size={12} strokeWidth={3} />
+                        {isPending ? (
+                          <Loader2 size={11} className="animate-spin" />
+                        ) : isVerified ? (
+                          <ShieldCheck size={12} strokeWidth={2.5} />
+                        ) : isUnavailable ? (
+                          <ShieldAlert size={12} />
+                        ) : complete ? (
+                          <Check size={12} strokeWidth={3} />
+                        ) : requiresVerify ? (
+                          <ShieldCheck size={11} />
+                        ) : (
+                          <Check size={12} strokeWidth={3} />
+                        )}
                       </button>
                       <div className="min-w-0 flex-1">
                         <a
@@ -343,7 +519,25 @@ const TopicPage: React.FC = () => {
                           <span className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium ${difficultyStyle[problem.difficulty]}`}>
                             {problem.difficulty}
                           </span>
+                          {isVerified && (
+                            <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
+                              <ShieldCheck size={10} /> Verified
+                            </span>
+                          )}
                           <div className="flex items-center gap-1.5 ml-auto">
+                            {authenticated && requiresVerify && !isVerified && (
+                              <button
+                                type="button"
+                                onClick={() => handleVerifyProblem(problem)}
+                                disabled={isPending}
+                                title="Verify external accepted submission"
+                                aria-label={`Verify ${problem.title}`}
+                                className="inline-flex items-center gap-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-base)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:border-emerald-500/50 hover:text-emerald-600"
+                              >
+                                {isPending ? <Loader2 size={11} className="animate-spin" /> : <ShieldCheck size={11} />}
+                                <span>Verify</span>
+                              </button>
+                            )}
                             <button
                               onClick={() => setEditingNote({ id: String(problem.id), text: notes[String(problem.id)] || '' })}
                               disabled={!authenticated}
@@ -401,20 +595,33 @@ const TopicPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border-subtle)]">
-                  {visible.length ? visible.map((problem, index) => (
-                    <ProblemRow 
-                      key={problem.id} 
-                      problem={problem} 
-                      index={index} 
-                      complete={solved.includes(String(problem.id))} 
-                      isRevision={revisions.includes(String(problem.id))}
-                      hasNote={!!notes[String(problem.id)]}
-                      authenticated={authenticated} 
-                      onToggle={toggleProblem} 
-                      onToggleRevision={toggleRevision}
-                      onEditNote={() => setEditingNote({ id: String(problem.id), text: notes[String(problem.id)] || '' })}
-                    />
-                  )) : (
+                  {visible.length ? visible.map((problem, index) => {
+                    const requiresVerify = requiresExternalVerificationForProblem(problem);
+                    const resolved = resolveProblemCompletionState(
+                      problem.id,
+                      solved,
+                      progressMap,
+                      pendingVerifyIds,
+                      unavailableVerifyIds,
+                      requiresVerify
+                    );
+                    return (
+                      <ProblemRow
+                        key={problem.id}
+                        problem={problem}
+                        index={index}
+                        requiresVerification={requiresVerify}
+                        completion={resolved}
+                        isRevision={revisions.includes(String(problem.id))}
+                        hasNote={!!notes[String(problem.id)]}
+                        authenticated={authenticated}
+                        onToggle={toggleProblem}
+                        onVerify={handleVerifyProblem}
+                        onToggleRevision={toggleRevision}
+                        onEditNote={() => setEditingNote({ id: String(problem.id), text: notes[String(problem.id)] || '' })}
+                      />
+                    );
+                  }) : (
                     <tr>
                       <td colSpan={8} className="py-14 text-center text-sm text-[var(--text-muted)]">
                         No problems found for this filter.
@@ -452,39 +659,191 @@ const TopicPage: React.FC = () => {
         </div>,
         document.body
       )}
+
+      {feedbackModal && createPortal(
+        <div
+          className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-in fade-in duration-150"
+          onClick={() => setFeedbackModal(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="verification-feedback-title"
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-6 shadow-2xl animate-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
+                    feedbackModal.variant === 'success'
+                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-500'
+                      : feedbackModal.variant === 'warning'
+                        ? 'border-amber-500/30 bg-amber-500/10 text-amber-500'
+                        : 'border-rose-500/30 bg-rose-500/10 text-rose-500'
+                  }`}
+                >
+                  {feedbackModal.variant === 'success' ? (
+                    <ShieldCheck size={20} />
+                  ) : feedbackModal.variant === 'warning' ? (
+                    <ShieldAlert size={20} />
+                  ) : (
+                    <AlertCircle size={20} />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                    {feedbackModal.variant === 'success'
+                      ? 'Verification Complete'
+                      : feedbackModal.variant === 'warning'
+                        ? 'Verification Notice'
+                        : 'Verification Failed'}
+                  </p>
+                  <h3
+                    id="verification-feedback-title"
+                    className="text-base font-bold text-[var(--text-primary)] truncate"
+                  >
+                    {feedbackModal.title}
+                  </h3>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFeedbackModal(null)}
+                aria-label="Close popup"
+                className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors shrink-0"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <p className="mt-4 text-sm leading-relaxed text-[var(--text-secondary)]">
+              {feedbackModal.message}
+            </p>
+
+            <div className="mt-6 flex items-center justify-end gap-2.5">
+              {feedbackModal.problemLink && (
+                <a
+                  href={feedbackModal.problemLink}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={() => setFeedbackModal(null)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-default)] bg-[var(--bg-base)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors"
+                >
+                  <span>Solve Problem</span>
+                  <ExternalLink size={13} />
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => setFeedbackModal(null)}
+                className="button-primary !px-5 !py-2 text-xs font-semibold"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 };
 
-const ProblemRow = ({ problem, index, complete, isRevision, hasNote, authenticated, onToggle, onToggleRevision, onEditNote }: { problem: Problem; index: number; complete: boolean; isRevision: boolean; hasNote: boolean; authenticated: boolean; onToggle: (id: number) => void; onToggleRevision: (id: number) => void; onEditNote: () => void }) => {
-  const platform = problem.link.includes('leetcode.com') 
-    ? ['LeetCode', 'text-amber-600 bg-amber-50 dark:bg-amber-950/30 dark:text-amber-400'] 
-    : problem.link.includes('geeksforgeeks.org') 
-      ? ['GFG', 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 dark:text-emerald-400'] 
+const ProblemRow = ({
+  problem,
+  index,
+  requiresVerification,
+  completion,
+  isRevision,
+  hasNote,
+  authenticated,
+  onToggle,
+  onVerify,
+  onToggleRevision,
+  onEditNote,
+}: {
+  problem: Problem;
+  index: number;
+  requiresVerification: boolean;
+  completion: ReturnType<typeof resolveProblemCompletionState>;
+  isRevision: boolean;
+  hasNote: boolean;
+  authenticated: boolean;
+  onToggle: (id: number) => void;
+  onVerify: (problem: Problem) => void;
+  onToggleRevision: (id: number) => void;
+  onEditNote: () => void;
+}) => {
+  const complete = completion.state === 'VERIFIED' || completion.state === 'SELF_REPORTED';
+  const isVerified = completion.state === 'VERIFIED';
+  const isPending = completion.state === 'PENDING';
+  const isUnavailable = completion.state === 'UNAVAILABLE';
+  const platform = problem.link.includes('leetcode.com')
+    ? ['LeetCode', 'text-amber-600 bg-amber-50 dark:bg-amber-950/30 dark:text-amber-400']
+    : problem.link.includes('geeksforgeeks.org')
+      ? ['GFG', 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 dark:text-emerald-400']
       : ['Link', 'text-blue-600 bg-blue-50 dark:bg-blue-950/30 dark:text-blue-400'];
 
+  const handleAction = () => {
+    if (requiresVerification) {
+      if (isVerified || complete) {
+        onToggle(problem.id);
+      } else {
+        onVerify(problem);
+      }
+      return;
+    }
+    onToggle(problem.id);
+  };
+
   return (
-    <tr className={`transition-colors ${complete ? 'bg-[var(--bg-surface-muted)]/50 opacity-70' : 'hover:bg-[var(--bg-surface-hover)]'}`}>
+    <tr className={`transition-colors ${complete ? 'bg-[var(--bg-surface-muted)]/50 opacity-90' : 'hover:bg-[var(--bg-surface-hover)]'}`}>
       <td className="px-5 py-4 font-mono text-xs text-[var(--text-muted)]">{index + 1}</td>
       <td className="px-5 py-4">
-        <button 
-          onClick={() => onToggle(problem.id)} 
-          disabled={!authenticated} 
-          aria-label={`Mark ${problem.title} as solved`} 
+        <button
+          onClick={handleAction}
+          disabled={!authenticated || isPending}
+          title={completion.tooltip}
+          aria-label={
+            requiresVerification && !isVerified && !complete
+              ? `Verify ${problem.title} solution`
+              : `Mark ${problem.title} as solved`
+          }
           className={`flex h-5 w-5 items-center justify-center rounded-full border transition-all ${
-            complete 
-              ? 'border-[var(--text-primary)] bg-[var(--text-primary)] text-[var(--text-inverted)]' 
-              : 'border-[var(--border-strong)] text-transparent hover:border-[var(--text-secondary)]'
+            isPending
+              ? 'border-amber-500/60 bg-amber-500/10 text-amber-500'
+              : isVerified
+                ? 'border-emerald-600 bg-emerald-600 text-white'
+                : isUnavailable
+                  ? 'border-amber-500 bg-amber-500/15 text-amber-600'
+                  : complete
+                    ? 'border-[var(--border-strong)] bg-[var(--bg-surface-muted)] text-[var(--text-secondary)]'
+                    : requiresVerification
+                      ? 'border-amber-500/50 text-amber-500/70 hover:border-emerald-500 hover:text-emerald-600'
+                      : 'border-[var(--border-strong)] text-transparent hover:border-[var(--text-secondary)]'
           } ${!authenticated ? 'cursor-not-allowed opacity-50' : ''}`}
         >
-          <CheckCircle2 size={12} strokeWidth={3} />
+          {isPending ? (
+            <Loader2 size={11} className="animate-spin" />
+          ) : isVerified ? (
+            <ShieldCheck size={12} strokeWidth={2.5} />
+          ) : isUnavailable ? (
+            <ShieldAlert size={12} />
+          ) : complete ? (
+            <Check size={12} strokeWidth={3} />
+          ) : requiresVerification ? (
+            <ShieldCheck size={11} />
+          ) : (
+            <Check size={12} strokeWidth={3} />
+          )}
         </button>
       </td>
       <td className="px-5 py-4">
-        <a 
-          href={problem.link} 
-          target="_blank" 
-          rel="noreferrer" 
+        <a
+          href={problem.link}
+          target="_blank"
+          rel="noreferrer"
           className={`block truncate font-medium transition-colors ${
             complete ? 'text-[var(--text-muted)] line-through' : 'text-[var(--text-primary)] hover:text-[var(--text-secondary)]'
           }`}
@@ -515,6 +874,18 @@ const ProblemRow = ({ problem, index, complete, isRevision, hasNote, authenticat
       </td>
       <td className="px-5 py-4 text-center">
         <div className="inline-flex w-full justify-center gap-1">
+          {authenticated && requiresVerification && !isVerified && (
+            <button
+              type="button"
+              onClick={() => onVerify(problem)}
+              disabled={isPending}
+              title="Verify accepted submission"
+              aria-label={`Verify ${problem.title}`}
+              className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-emerald-500/10 hover:text-emerald-600 transition-colors disabled:opacity-50"
+            >
+              {isPending ? <Loader2 size={14} className="animate-spin" /> : <ShieldCheck size={14} />}
+            </button>
+          )}
           <Resource href={problem.videoSolutionUrl || problem.tutorialLink || `https://www.google.com/search?q=${encodeURIComponent(`${problem.title} tutorial`)}`} label="Tutorial" Icon={Youtube} />
           <Resource href={`/problem/${problem.id}/solution`} label="Code" Icon={Code2} />
         </div>
@@ -542,6 +913,7 @@ const Resource = ({ href, label, Icon, highlight }: { href: string; label: strin
 interface StatCardProps {
   label: string;
   solved: number;
+  verified?: number;
   total: number;
   variant: 'total' | 'easy' | 'medium' | 'hard';
 }
@@ -572,7 +944,7 @@ const variantConfig: Record<
   },
 };
 
-const StatCard: React.FC<StatCardProps> = ({ label, solved, total, variant }) => {
+const StatCard: React.FC<StatCardProps> = ({ label, solved, verified, total, variant }) => {
   const percentage = total > 0 ? Math.round((solved / total) * 100) : 0;
   const config = variantConfig[variant];
 
@@ -607,6 +979,12 @@ const StatCard: React.FC<StatCardProps> = ({ label, solved, total, variant }) =>
           style={{ width: `${percentage}%` }}
         />
       </div>
+      {typeof verified === 'number' && (
+        <div className="mt-1.5 flex items-center justify-between text-[10px] text-[var(--text-muted)]">
+          <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{verified} verified</span>
+          <span>{Math.max(0, solved - verified)} manual</span>
+        </div>
+      )}
     </div>
   );
 };

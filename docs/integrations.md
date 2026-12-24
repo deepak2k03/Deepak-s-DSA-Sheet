@@ -74,3 +74,14 @@ Database clustering and persistent document storage.
 - `MONGODB_URI`: Standard or SRV connection string with credentials and database name (e.g., `mongodb+srv://user:pass@cluster.mongodb.net/dsasheet?retryWrites=true&w=majority`).
 - Connection flags ensure automatic index builds, reconnection retry logic, and pool size optimizations.
 
+---
+
+## 5. External Submission Verification (LeetCode & GeeksforGeeks)
+
+External coding submission verification is handled via modular backend adapters in `server/services/verification/` behind explicit feature flags.
+
+### 5.1 Authorization, Limitations & Feature Flags
+- **`LEETCODE_VERIFICATION_ENABLED`** (default `false`): Uses `POST https://leetcode.com/graphql` (`matchedUser` `aboutMe` bio check + `recentAcSubmissionList`). Unofficial API protected by Cloudflare/rate-limits and restricted under LeetCode ToS without explicit permission; verification fetches live on demand per problem (never serving stale pre-solve cache) and requires a qualifying accepted submission within the last 24 hours (`SUBMISSION_MAX_AGE_HOURS=24`).
+- **`GFG_VERIFICATION_ENABLED`** (default `false`): Targets `https://practiceapi.geeksforgeeks.org/api/v1/user/problems/submissions/` and `https://www.geeksforgeeks.org/user/<handle>/`. Legacy endpoints and automated scraping are restricted under GeeksforGeeks ToS and often require session auth; when disabled or blocked, account ownership falls back cleanly to admin `MANUAL_REVIEW`. Once verified for a problem within the 24-hour window, the evidence persists permanently on the platform.
+- Never stores external passwords or session cookies, never bypasses CAPTCHAs/anti-bot gates, and hardcodes upstream URLs in `server/utils/verificationConfig.js` to prevent SSRF.
+

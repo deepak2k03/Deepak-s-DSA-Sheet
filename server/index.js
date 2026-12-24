@@ -20,6 +20,7 @@ app.get('/api/health', (req, res) => {
 });
 
 app.use('/api/auth', require('./routes/auth'));
+app.use('/api/coding-profiles', require('./routes/codingProfiles'));
 app.use('/api/problems', require('./routes/problems'));
 app.use('/api/topics', require('./routes/topics'));
 app.use('/api/visualizers', require('./routes/visualizers'));

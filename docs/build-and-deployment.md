@@ -59,6 +59,12 @@ npm --prefix client run dev
 | `R2_SECRET_ACCESS_KEY` | Cloudflare R2 Secret Key | `secret...` |
 | `R2_BUCKET_NAME` | Cloudflare R2 Bucket Name | `dsa-sheet-visualizers` |
 | `R2_PUBLIC_URL` | Public CDN URL for R2 bucket | `https://visualizers.domain.com` |
+| `LEETCODE_VERIFICATION_ENABLED` | Enable live LeetCode GraphQL verification (default `false`) | `false` |
+| `GFG_VERIFICATION_ENABLED` | Enable live GFG submissions verification (default `false`) | `false` |
+| `SYNC_COOLDOWN_SECONDS` | Per-user cooldown between sync calls (default `60`) | `60` |
+| `EXTERNAL_API_TIMEOUT_MS` | HTTP timeout for upstream provider calls (default `8000`) | `8000` |
+| `RECENT_SUBMISSION_CACHE_TTL_MS` | Short-lived cache window for single-problem verify (default `120000`) | `120000` |
+| `SUBMISSION_MAX_AGE_HOURS` | Maximum submission age window in hours for verifying a problem (default `24`) | `24` |
 
 ---
 

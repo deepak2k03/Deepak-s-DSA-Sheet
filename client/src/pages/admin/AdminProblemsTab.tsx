@@ -60,6 +60,13 @@ export interface AdminProblem {
     spaceComplexity: string;
     codeSnippets: Array<{ language: string; code: string }>;
   }>;
+  externalReferences?: Array<{
+    platform: 'LEETCODE' | 'GFG';
+    slug: string;
+    externalProblemId?: string;
+    sourceUrl?: string;
+    verifiedMapping?: boolean;
+  }>;
   isDeleted?: boolean;
   deletedAt?: string | null;
 }

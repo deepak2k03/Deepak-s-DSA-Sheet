@@ -1,3 +1,5 @@
+const { normalizeStoredPlatformProfiles } = require('./platformProfiles');
+
 const getAdminEmailSet = () =>
   new Set(
     (process.env.ADMIN_EMAILS || '')
@@ -18,6 +20,7 @@ const sanitizeUser = (user) => ({
   id: user.id,
   username: user.username,
   displayName: user.displayName || '',
+  platformProfiles: normalizeStoredPlatformProfiles(user.platformProfiles),
   email: user.email,
   solvedProblems: user.solvedProblems || [],
   solvedHistory: user.solvedHistory || [],

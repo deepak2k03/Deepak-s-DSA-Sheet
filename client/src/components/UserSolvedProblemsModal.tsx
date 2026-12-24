@@ -16,6 +16,7 @@ import {
   FileCode,
   Layers,
   ArrowRight,
+  ShieldCheck,
 } from 'lucide-react';
 import { apiUrl } from '../config';
 import { getStoredUser } from '../utils/auth';
@@ -32,6 +33,9 @@ export interface SolvedProblemItem {
   visualizerSlug?: string;
   hasVisualizer?: boolean;
   solvedAt?: string | null;
+  verified?: boolean;
+  verifiedPlatforms?: string[];
+  verifiedAt?: string | null;
   order?: number;
 }
 
@@ -52,6 +56,8 @@ export interface UserProfileResponse {
     createdAt: string;
     level: number;
     totalSolved: number;
+    verifiedSolved?: number;
+    selfReportedSolved?: number;
     currentStreak: number;
     maxStreak: number;
     solvedProblems: string[];
@@ -284,7 +290,9 @@ export const UserSolvedProblemsModal: React.FC<UserSolvedProblemsModalProps> = (
               <div className="mt-1 flex items-center gap-2 sm:gap-3 text-xs text-[var(--text-secondary)] flex-wrap">
                 <span className="inline-flex items-center gap-1 font-semibold text-[var(--text-primary)]">
                   <Trophy size={13} className="text-amber-500 shrink-0" />
-                  {data ? `${data.solvedCount} Solved` : 'Loading...'}
+                  {data
+                    ? `${data.user.verifiedSolved ?? 0} Verified · ${data.solvedCount} Personal`
+                    : 'Loading...'}
                 </span>
 
                 {data && data.user.maxStreak > 0 && (
@@ -537,6 +545,11 @@ export const UserSolvedProblemsModal: React.FC<UserSolvedProblemsModalProps> = (
                                       >
                                         {problem.difficulty}
                                       </span>
+                                      {problem.verified && (
+                                        <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 px-1.5 py-0.2 text-[10px] font-semibold dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/20">
+                                          <ShieldCheck size={10} /> Verified
+                                        </span>
+                                      )}
                                     </div>
                                     {problem.hasVisualizer && (
                                       <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 text-teal-700 border border-teal-200 px-1.5 py-0.5 text-[10px] font-semibold dark:bg-teal-500/10 dark:text-teal-300 dark:border-teal-500/20">

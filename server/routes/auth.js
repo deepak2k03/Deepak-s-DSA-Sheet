@@ -1,10 +1,14 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const cors = require('cors');
 const User = require('../models/User');
 const Problem = require('../models/Problem');
 const Topic = require('../models/Topic');
+const UserProblemProgress = require('../models/UserProblemProgress');
+const CodingPlatformConnection = require('../models/CodingPlatformConnection');
+const { ExternalVerificationService } = require('../services/verification/ExternalVerificationService');
 const auth = require('../middleware/auth');
 const { requireExternalApiKey } = require('../middleware/externalApiKey');
 const { createStatsCorsOptions } = require('../utils/corsConfig');
@@ -32,10 +36,30 @@ const {
   findExistingUserByUsername,
   generateUniqueUsername,
 } = require('../utils/username');
+const {
+  extractPlatformProfileUpdates,
+  normalizeStoredPlatformProfiles,
+} = require('../utils/platformProfiles');
 const { OAuth2Client } = require('google-auth-library');
 
 const router = express.Router();
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+const verificationService = new ExternalVerificationService();
+
+const fetchUserProgressDocsSafely = async (userId) => {
+  if (!userId) return [];
+  if (
+    mongoose.connection.readyState !== 1 &&
+    UserProblemProgress.find === mongoose.Model.find
+  ) {
+    return [];
+  }
+  return UserProblemProgress.find({ userId })
+    .select(
+      'problemId personalCompletionStatus verificationStatus leaderboardEligible verifiedPlatforms verifiedAt completedAt'
+    )
+    .lean();
+};
 
 const MAX_FAILED_LOGINS = 5;
 const LOCK_TIME_MS = 15 * 60 * 1000;
@@ -387,7 +411,29 @@ router.get('/me', auth, async (req, res) => {
       return res.status(401).json({ msg: 'Account access denied' });
     }
 
-    return res.json(sanitizeUser(user));
+    const sanitized = sanitizeUser(user);
+    const progressDocs = await fetchUserProgressDocsSafely(user._id);
+    const verifiedProblemIds = progressDocs
+      .filter((p) => p.leaderboardEligible && p.verificationStatus === 'VERIFIED')
+      .map((p) => String(p.problemId));
+    const verifiedSet = new Set(verifiedProblemIds);
+    const selfReportedProblemIds = (sanitized.solvedProblems || [])
+      .map(String)
+      .filter((id) => !verifiedSet.has(id));
+
+    return res.json({
+      ...sanitized,
+      verifiedProblemIds,
+      selfReportedProblemIds,
+      problemProgress: progressDocs.map((p) => ({
+        problemId: p.problemId,
+        personalCompletionStatus: p.personalCompletionStatus,
+        verificationStatus: p.verificationStatus,
+        leaderboardEligible: Boolean(p.leaderboardEligible),
+        verifiedPlatforms: p.verifiedPlatforms || [],
+        verifiedAt: p.verifiedAt || null,
+      })),
+    });
   } catch (err) {
     console.error(err.message);
     return res.status(500).send('Server Error');
@@ -476,6 +522,84 @@ router.patch('/username', auth, async (req, res) => {
   }
 });
 
+router.patch('/platform-profiles', auth, async (req, res) => {
+  try {
+    let updates;
+    try {
+      updates = extractPlatformProfileUpdates(req.body || {});
+    } catch (validationErr) {
+      return res.status(400).json({ msg: validationErr.message || 'Invalid coding platform handle' });
+    }
+
+    const user = await User.findById(req.userId).select('-password');
+    if (!user || !user.isActive) {
+      return res.status(401).json({ msg: 'Account access denied' });
+    }
+
+    const currentProfiles = normalizeStoredPlatformProfiles(user.platformProfiles);
+    const nextProfiles = { ...currentProfiles, ...updates };
+    user.platformProfiles = nextProfiles;
+    user.markModified('platformProfiles');
+    await user.save();
+
+    if (
+      (updates.leetcode !== undefined || updates.geeksforgeeks !== undefined) &&
+      (mongoose.connection.readyState === 1 ||
+        CodingPlatformConnection.findOne !== mongoose.Model.findOne)
+    ) {
+      for (const [profileKey, platformEnum] of [
+        ['leetcode', 'LEETCODE'],
+        ['geeksforgeeks', 'GFG'],
+      ]) {
+        if (updates[profileKey] === undefined) continue;
+        const newHandle = updates[profileKey];
+        const prevHandle = currentProfiles[profileKey] || '';
+        if (newHandle.toLowerCase() === prevHandle.toLowerCase()) continue;
+
+        const existingConn = await CodingPlatformConnection.findOne({
+          userId: user._id,
+          platform: platformEnum,
+          connectionStatus: 'ACTIVE',
+        });
+
+        if (!newHandle) {
+          if (existingConn) {
+            await verificationService.disconnectConnection({
+              userId: user._id,
+              connectionId: existingConn._id,
+              skipClearProfile: true,
+            });
+          }
+        } else {
+          await verificationService.connectAccount({
+            userId: user._id,
+            platform: platformEnum,
+            username: newHandle,
+          });
+        }
+      }
+    }
+
+    await writeAuditLog(req, {
+      actorEmail: user.email,
+      action: 'auth.platform_profiles_update',
+      entityType: 'user',
+      entityId: String(user._id),
+      metadata: { updatedPlatforms: Object.keys(updates) },
+    });
+
+    const sanitized = sanitizeUser(user);
+    return res.json({
+      msg: 'Coding profiles updated successfully',
+      platformProfiles: sanitized.platformProfiles,
+      user: sanitized,
+    });
+  } catch (err) {
+    console.error('Update platform profiles error:', err.message);
+    return res.status(500).json({ msg: 'Server Error' });
+  }
+});
+
 router.get('/leaderboard', async (req, res) => {
   try {
     let currentUsername = req.query.username || null;
@@ -527,7 +651,7 @@ router.get(
       ],
       isActive: { $ne: false },
     })
-      .select('username displayName solvedProblems solvedHistory')
+      .select('_id username displayName platformProfiles solvedProblems solvedHistory')
       .lean();
 
     if (!user) {
@@ -542,7 +666,8 @@ router.get(
       setCachedProblems(problems);
     }
 
-    const stats = buildUserSolveStats(user, problems);
+    const verifiedDocs = await fetchUserProgressDocsSafely(user._id);
+    const stats = buildUserSolveStats(user, problems, verifiedDocs);
     res.setHeader('Cache-Control', 'private, max-age=60');
     return res.json(stats);
   } catch (err) {
@@ -565,7 +690,7 @@ router.get('/profile/:username', async (req, res) => {
       ],
       isActive: { $ne: false },
     })
-      .select('username displayName solvedProblems solvedHistory createdAt role')
+      .select('_id username displayName platformProfiles solvedProblems solvedHistory createdAt role')
       .lean();
 
     if (!user) {
@@ -577,7 +702,7 @@ router.get('/profile/:username', async (req, res) => {
       .map(Number)
       .filter((n) => Number.isInteger(n) && n > 0);
 
-    const [solvedProblemsDocs, topics, allTopicCounts] = await Promise.all([
+    const [solvedProblemsDocs, topics, allTopicCounts, progressDocs] = await Promise.all([
       solvedNumIds.length > 0
         ? Problem.find({
             id: { $in: solvedNumIds },
@@ -594,7 +719,19 @@ router.get('/profile/:username', async (req, res) => {
       Problem.find({ isDeleted: { $ne: true } })
         .select('topic')
         .lean(),
+      fetchUserProgressDocsSafely(user._id),
     ]);
+
+    const verifiedMap = new Map();
+    for (const p of progressDocs) {
+      if (p && p.leaderboardEligible && p.verificationStatus === 'VERIFIED') {
+        verifiedMap.set(String(p.problemId), {
+          verified: true,
+          verifiedPlatforms: p.verifiedPlatforms || [],
+          verifiedAt: p.verifiedAt || null,
+        });
+      }
+    }
 
     // Build map of total problems per canonical topic
     const totalByTopic = {};
@@ -645,6 +782,7 @@ router.get('/profile/:username', async (req, res) => {
 
       const entry = topicMap.get(topicSlug);
       entry.solvedCount += 1;
+      const verInfo = verifiedMap.get(String(p.id));
       entry.problems.push({
         id: p.id,
         title: p.title,
@@ -657,6 +795,9 @@ router.get('/profile/:username', async (req, res) => {
         visualizerSlug: p.visualizerSlug || '',
         hasVisualizer: Boolean(p.hasVisualizer || p.visualizerSlug),
         solvedAt: solvedAtMap[String(p.id)] || null,
+        verified: Boolean(verInfo?.verified),
+        verifiedPlatforms: verInfo?.verifiedPlatforms || [],
+        verifiedAt: verInfo?.verifiedAt || null,
         order: p.order || 0,
       });
     }
@@ -666,17 +807,24 @@ router.get('/profile/:username', async (req, res) => {
       return a.topicName.localeCompare(b.topicName);
     });
 
-    const level = calculateLevel(solvedStrings.length);
+    const verifiedProblemIds = Array.from(verifiedMap.keys());
+    const verifiedSolvedCount = verifiedProblemIds.length;
+    const selfReportedSolvedCount = solvedStrings.filter((id) => !verifiedMap.has(String(id))).length;
+    const level = calculateLevel(verifiedSolvedCount);
     const streaks = calculateStreaks(user.solvedHistory);
 
     return res.json({
       user: {
         username: user.username,
         displayName: user.displayName || '',
+        platformProfiles: normalizeStoredPlatformProfiles(user.platformProfiles),
         role: user.role,
         createdAt: user.createdAt,
         level,
         totalSolved: solvedStrings.length,
+        verifiedSolved: verifiedSolvedCount,
+        selfReportedSolved: selfReportedSolvedCount,
+        verifiedProblemIds,
         currentStreak: streaks.currentStreak,
         maxStreak: streaks.maxStreak,
         solvedProblems: user.solvedProblems,

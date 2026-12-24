@@ -1,8 +1,11 @@
 const express = require('express');
 const router = express.Router();
+const mongoose = require('mongoose');
 const Problem = require('../models/Problem');
 const User = require('../models/User');
 const POTD = require('../models/POTD');
+const UserProblemProgress = require('../models/UserProblemProgress');
+const ProblemVerificationEvidence = require('../models/ProblemVerificationEvidence');
 const auth = require('../middleware/auth');
 const adminOnly = require('../middleware/admin');
 const {
@@ -12,6 +15,18 @@ const {
 } = require('../utils/problemCache');
 const { clearLeaderboardCache } = require('../utils/leaderboardCache');
 const { getCanonicalTopicSlug } = require('../utils/topics');
+const {
+  extractExternalReferencesFromUrl,
+  sanitizeExternalReferences,
+  requiresExternalVerification,
+} = require('../utils/externalProblemMapper');
+const { ProviderVerificationError } = require('../services/verification/adapters/BaseVerificationAdapter');
+const {
+  ExternalVerificationService,
+  recentSubmissionCache,
+} = require('../services/verification/ExternalVerificationService');
+
+const verificationService = new ExternalVerificationService();
 
 // ==============================================
 // ADD PROBLEM (Clears Cache)
@@ -142,7 +157,75 @@ router.get('/:topic', async (req, res) => {
   }
 });
 // ==============================================
-// SYNC SOLVED STATUS
+// VERIFY SINGLE PROBLEM (External submission verification)
+// ==============================================
+router.get('/:problemId/verification', auth, async (req, res) => {
+  try {
+    const numericId = Number(req.params.problemId);
+    const problem = await Problem.findOne({ id: numericId, isDeleted: { $ne: true } }).lean();
+    if (!problem) {
+      return res.status(404).json({ msg: 'Problem not found' });
+    }
+
+    const [progress, evidence] = await Promise.all([
+      UserProblemProgress.findOne({ userId: req.userId, problemId: numericId }).lean(),
+      ProblemVerificationEvidence.find({ userId: req.userId, problemId: numericId })
+        .sort({ verifiedAt: -1 })
+        .lean(),
+    ]);
+
+    const explicitRefs = sanitizeExternalReferences(problem.externalReferences);
+    const externalReferences =
+      explicitRefs.length > 0 ? explicitRefs : extractExternalReferencesFromUrl(problem.link);
+
+    return res.json({
+      problemId: numericId,
+      externalReferences,
+      personalCompletionStatus: progress?.personalCompletionStatus || 'NOT_SOLVED',
+      verificationStatus: progress?.verificationStatus || 'UNVERIFIED',
+      leaderboardEligible: Boolean(progress?.leaderboardEligible),
+      verifiedPlatforms: progress?.verifiedPlatforms || [],
+      verifiedAt: progress?.verifiedAt || null,
+      evidence: evidence.map((ev) => ({
+        id: String(ev._id),
+        platform: ev.platform,
+        platformUsername: ev.platformUsername,
+        externalProblemSlug: ev.externalProblemSlug,
+        externalSubmissionId: ev.externalSubmissionId,
+        externalSolvedAt: ev.externalSolvedAt,
+        verifiedAt: ev.verifiedAt,
+        eligibilityStatus: ev.eligibilityStatus,
+      })),
+    });
+  } catch (err) {
+    console.error('Get verification status error:', err.message);
+    return res.status(500).json({ msg: 'Server Error' });
+  }
+});
+
+router.post('/:problemId/verify', auth, async (req, res) => {
+  try {
+    const result = await verificationService.verifySingleProblem({
+      userId: req.userId,
+      problemId: req.params.problemId,
+    });
+    return res.json(result);
+  } catch (err) {
+    if (err instanceof ProviderVerificationError) {
+      return res.status(err.statusCode || 400).json({
+        verified: false,
+        msg: err.message,
+        errorCode: err.errorCode,
+        retryAfterSeconds: err.retryAfterSeconds || null,
+      });
+    }
+    console.error('Verify single problem error:', err.message);
+    return res.status(500).json({ verified: false, msg: 'Server Error', errorCode: 'SERVER_ERROR' });
+  }
+});
+
+// ==============================================
+// SYNC SOLVED STATUS (Personal Progress Only)
 // ==============================================
 router.post('/sync', auth, async (req, res) => {
   const { problemId } = req.body;
@@ -152,10 +235,29 @@ router.post('/sync', auth, async (req, res) => {
     if (!user.isActive) return res.status(403).json({ msg: 'Account access denied' });
 
     const idStr = String(problemId);
-    const problem = await Problem.findOne({ id: Number(idStr), isDeleted: { $ne: true } }).select('id');
+    const numericId = Number(idStr);
+    const problem = await Problem.findOne({ id: numericId, isDeleted: { $ne: true } }).select('id link externalReferences');
     if (!problem) return res.status(404).json({ msg: 'Problem not found' });
 
+    const verificationRequired = requiresExternalVerification(problem);
+    const hasProgressModel =
+      mongoose.connection.readyState === 1 || UserProblemProgress.findOne !== mongoose.Model.findOne;
+    const existingProgress = hasProgressModel
+      ? await UserProblemProgress.findOne({ userId: req.userId, problemId: numericId }).lean()
+      : null;
+    const hasVerifiedCompletion =
+      Boolean(existingProgress?.leaderboardEligible) &&
+      existingProgress?.verificationStatus === 'VERIFIED';
+
     const isSolved = user.solvedProblems.includes(idStr);
+
+    if (verificationRequired && !isSolved && !hasVerifiedCompletion) {
+      return res.status(403).json({
+        msg: 'Verification required: solve and verify this LeetCode/GeeksforGeeks problem from your connected profile to mark it completed.',
+        errorCode: 'VERIFICATION_REQUIRED',
+      });
+    }
+
     let updatedUser;
 
     if (isSolved) {
@@ -179,7 +281,83 @@ router.post('/sync', auth, async (req, res) => {
         { new: true }
       );
     }
-    clearLeaderboardCache();
+
+    if (hasProgressModel) {
+      if (isSolved) {
+        let priorSubmissionIds = [];
+        if (
+          mongoose.connection.readyState === 1 ||
+          ProblemVerificationEvidence.find !== mongoose.Model.find
+        ) {
+          const priorEvidence = await ProblemVerificationEvidence.find({
+            userId: req.userId,
+            problemId: numericId,
+          })
+            .select('externalSubmissionId')
+            .lean();
+          priorSubmissionIds = (priorEvidence || [])
+            .map((e) => (e && e.externalSubmissionId ? String(e.externalSubmissionId).trim() : ''))
+            .filter(Boolean);
+        }
+
+        const progressUpdate = {
+          $set: {
+            personalCompletionStatus: 'NOT_SOLVED',
+            verificationStatus: 'UNVERIFIED',
+            leaderboardEligible: false,
+            verifiedPlatforms: [],
+            verifiedAt: null,
+            unverifiedAt: hasVerifiedCompletion ? new Date() : existingProgress?.unverifiedAt || null,
+          },
+        };
+        if (priorSubmissionIds.length > 0) {
+          progressUpdate.$addToSet = {
+            resetSubmissionIds: { $each: priorSubmissionIds },
+          };
+        }
+
+        await UserProblemProgress.findOneAndUpdate(
+          { userId: req.userId, problemId: numericId },
+          progressUpdate,
+          { upsert: false }
+        );
+
+        if (
+          mongoose.connection.readyState === 1 ||
+          ProblemVerificationEvidence.deleteMany !== mongoose.Model.deleteMany
+        ) {
+          await ProblemVerificationEvidence.deleteMany({
+            userId: req.userId,
+            problemId: numericId,
+          });
+        }
+
+        recentSubmissionCache.delete(`${req.userId}:LEETCODE`);
+        recentSubmissionCache.delete(`${req.userId}:GFG`);
+
+        if (hasVerifiedCompletion) {
+          clearLeaderboardCache();
+        }
+      } else {
+        await UserProblemProgress.findOneAndUpdate(
+          { userId: req.userId, problemId: numericId },
+          {
+            $set: {
+              personalCompletionStatus: hasVerifiedCompletion ? 'VERIFIED' : 'SELF_REPORTED',
+              completedAt: existingProgress?.completedAt || new Date(),
+            },
+            $setOnInsert: {
+              verificationStatus: 'UNVERIFIED',
+              leaderboardEligible: false,
+              verifiedPlatforms: [],
+              verifiedAt: null,
+            },
+          },
+          { upsert: true }
+        );
+      }
+    }
+
     res.json(updatedUser.solvedProblems);
   } catch (err) {
     console.error("Sync Error:", err.message);

@@ -21,14 +21,21 @@ import {
   Check,
 } from 'lucide-react';
 import AnimatedBackground from '../components/AnimatedBackground';
+import { CodingProfilesCard } from '../components/CodingProfilesCard';
 import Footer from '../components/Footer';
 import { apiUrl } from '../config';
-import { getStoredToken, getStoredUser, updateStoredUser } from '../utils/auth';
+import {
+  getStoredToken,
+  getStoredUser,
+  updateStoredUser,
+  type UserProblemProgressItem,
+} from '../utils/auth';
 import { fetchPublicTopics } from '../utils/topicApi';
 import { getCanonicalTopicSlug } from '../utils/topics';
 import { buildMonthwiseHeatmap, getHeatmapIntensityLevel } from '../utils/heatmap';
 import { validateUsernameHandle } from '../utils/username';
 import { checkUsernameAvailability } from '../utils/usernameApi';
+import type { PlatformProfiles } from '../utils/platformProfiles';
 import { type TopicDefinition } from '../data/topics';
 
 interface Problem {
@@ -46,8 +53,14 @@ interface Problem {
 interface UserData {
   username: string;
   displayName?: string;
+  platformProfiles?: PlatformProfiles;
   email?: string;
   solvedProblems: string[];
+  verifiedProblemIds?: string[];
+  selfReportedProblemIds?: string[];
+  verifiedSolved?: number;
+  selfReportedSolved?: number;
+  problemProgress?: UserProblemProgressItem[];
   solvedHistory?: Array<{ problemId: string; solvedAt: string }>;
   createdAt: string;
   level?: number;
@@ -113,7 +126,12 @@ const ProfilePage: React.FC = () => {
             setUser({
               username: profileData.user.username,
               displayName: profileData.user.displayName,
+              platformProfiles: profileData.user.platformProfiles,
               solvedProblems: profileData.user.solvedProblems || [],
+              verifiedProblemIds: profileData.user.verifiedProblemIds || [],
+              selfReportedProblemIds: profileData.user.selfReportedProblemIds || [],
+              verifiedSolved: profileData.user.verifiedSolved,
+              selfReportedSolved: profileData.user.selfReportedSolved,
               solvedHistory: profileData.user.solvedHistory || [],
               createdAt: profileData.user.createdAt,
               level: profileData.user.level,
@@ -644,11 +662,18 @@ const ProfilePage: React.FC = () => {
             </div>
 
             {/* Overall Completion Percentage footer */}
-            <div className="mt-6 pt-4 border-t border-[var(--border-subtle)] flex items-center justify-between text-xs text-[var(--text-muted)]">
-              <span>DSA Sheet Curriculum</span>
-              <span className="font-semibold text-[var(--text-primary)] flex items-center gap-1">
-                <CheckCircle2 size={13} className="text-emerald-500" />
-                {user.solvedProblems.length} Solved
+            <div className="mt-5 pt-4 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
+              <div className="flex items-center gap-3">
+                <span className="inline-flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400">
+                  <CheckCircle2 size={13} />
+                  Verified: {user.verifiedProblemIds?.length ?? user.verifiedSolved ?? 0}
+                </span>
+                <span className="inline-flex items-center gap-1 font-medium text-[var(--text-secondary)]">
+                  Manual: {Math.max(0, user.solvedProblems.length - (user.verifiedProblemIds?.length ?? user.verifiedSolved ?? 0))}
+                </span>
+              </div>
+              <span className="font-semibold text-[var(--text-primary)]">
+                Total: {user.solvedProblems.length}
               </span>
             </div>
           </section>
@@ -791,6 +816,32 @@ const ProfilePage: React.FC = () => {
           )}
 
         </div>
+
+        {/* ========================================================= */}
+        {/* 2.5. CODING PROFILES SECTION                              */}
+        {/* ========================================================= */}
+        <CodingProfilesCard
+          profiles={user.platformProfiles}
+          isOwnProfile={isOwnProfile}
+          onUpdated={(nextProfiles) => {
+            setUser((prev) => (prev ? { ...prev, platformProfiles: nextProfiles } : prev));
+            updateStoredUser((prev) => ({ ...prev, platformProfiles: nextProfiles }));
+          }}
+          onVerificationChange={async () => {
+            const token = getStoredToken();
+            if (!token || !isOwnProfile) return;
+            try {
+              const res = await fetch(apiUrl('/api/auth/me'), { headers: { 'x-auth-token': token } });
+              if (res.ok) {
+                const updated = await res.json();
+                setUser((prev) => (prev ? { ...prev, ...updated } : updated));
+                updateStoredUser((prev) => ({ ...prev, ...updated }));
+              }
+            } catch {
+              // Ignore silent refresh failures
+            }
+          }}
+        />
 
         {/* ========================================================= */}
         {/* 3. MASTER-DETAIL CURRICULUM & SOLVED PROBLEMS EXPLORER    */}

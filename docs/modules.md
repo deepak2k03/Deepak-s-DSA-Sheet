@@ -10,13 +10,15 @@ This document breaks down the major functional modules within the client and ser
   - Automatically calculates progressive level ($\text{Level} = \lfloor\sqrt{\text{totalSolved} \times 0.45}\rfloor + 1$) and exposes synchronization methods for solved problem IDs.
 
 ### 1.2 Top-Level Route Pages & Landing Components
+- **`TopicPage.tsx`** & **`ProfilePage.tsx`**: Separate personal completion states (`NOT_SOLVED`, `SELF_REPORTED`, `VERIFIED`, `PENDING`, `UNAVAILABLE`); non-LeetCode/GFG problems support manual ticking while LeetCode/GFG problems require individual on-demand verification (`POST /api/problems/:problemId/verify`, requiring acceptance within the last 24 hours) before ticking, paired with bio ownership challenges (`CodingProfilesCard.tsx`, no bulk profile sync controls).
+- **`AdminVerificationTab.tsx`**: Admin tab inside `AdminPage.tsx` for managing provider feature flags, manual ownership approvals/revocations, verification evidence audits, sync failure logs, and problem `externalReferences` slug mappings.
 - **`HomePage.tsx`**: Landing page hero featuring the interactive `DSAConquestAnimation` visualizer, 4 feature highlight cards (500+ Problems, 20+ Topics, Pattern-based Learning, Progress Tracking), dynamic platform statistics, quick navigation, and feature overviews.
 - **`Topics.tsx`**: The main curriculum dashboard displaying topic cards grouped by category, showing completion progress, total problems count, and difficulty badges.
 - **`TopicPage.tsx`**: Detailed list of problems under a selected topic with search, difficulty filtering, completion checkboxes, personal notes drawer, and direct links to code/video tutorials and interactive visualizers.
 - **`POTDPage.tsx`**: Daily challenge interface showing the Problem of the Day, streak counters, historical participation, and solution submission status.
 - **`VisualizersPage.tsx` & `VisualizerDetailPage.tsx`**: Interactive algorithm, data structure, and sheet problem visualizer hub with unified search, URL-synced pillar/category/status filters, grouped sections, and Coming Soon states for unpublished drafts. Embeds live visualizers inside `components/VisualizerFrame.tsx` with iframe sandboxing.
 - **`LeaderboardPage.tsx`**: Global competitive rankings displaying user scores, solved counts, levels, streaks, and platform badges. Clicking any learner opens `components/UserSolvedProblemsModal.tsx` showing their detailed profile and compact 2-column topic-wise solved problems.
-- **`ProfilePage.tsx`**: User profile management supporting both personal view (`/profile`) with inline handle editing (`@username` availability & update) and public profile views (`/profile/:username`). Features a balanced top dashboard (Solved Progress & Difficulty breakdown alongside a separated month-by-month 12-month Activity Heatmap with year selector) and a dual-pane Master-Detail Curriculum & Solved Problems Explorer with topic navigation, responsive horizontal pill scrolling on mobile, live search, difficulty filters, compact 2-column problem cards, and pagination.
+- **`ProfilePage.tsx`**: User profile management supporting both personal view (`/profile`) with inline handle editing (`@username` availability & update), `components/CodingProfilesCard.tsx` for managing 10 external coding platform usernames (`LeetCode`, `CodeStudio`, `GeeksForGeeks`, `InterviewBit`, `CodeChef`, `CodeForces`, `HackerRank`, `HackerEarth`, `AtCoder`, `AlgoMaster`), and public profile views (`/profile/:username`). Features a balanced top dashboard (Solved Progress & Difficulty breakdown alongside a separated month-by-month 12-month Activity Heatmap with year selector) and a dual-pane Master-Detail Curriculum & Solved Problems Explorer with topic navigation, responsive horizontal pill scrolling on mobile, live search, difficulty filters, compact 2-column problem cards, and pagination.
 - **`LoginPage.tsx`, `RegisterPage.tsx`, `ForgotPasswordPage.tsx`, `ResetPasswordPage.tsx`**: Authentication screens supporting email/password and Google OAuth.
 - **`SupportCreatorPage.tsx`**: Platform donation and community support page.
 
@@ -37,7 +39,7 @@ This document breaks down the major functional modules within the client and ser
 
 ### 2.1 Route Handlers (`server/routes/`)
 - **`routes/auth.js`**:
-  - Handles `/api/auth/signup`, `/api/auth/login`, `/api/auth/google`, `/api/auth/me`, `/api/auth/username-available`, `/api/auth/username`, `/api/auth/stats/:username`, `/api/auth/profile/:username`, `/api/auth/leaderboard`, password reset, and email verification.
+  - Handles `/api/auth/signup`, `/api/auth/login`, `/api/auth/google`, `/api/auth/me`, `/api/auth/username-available`, `/api/auth/username`, `/api/auth/platform-profiles`, `/api/auth/stats/:username`, `/api/auth/profile/:username`, `/api/auth/leaderboard`, password reset, and email verification.
   - Enforces bcrypt hashing, rate limiting, unique handle validation, and account lockout after repeated failures.
 - **`routes/problems.js`**:
   - Public problem querying (`/api/problems`), topic-filtered queries, and individual problem retrieval.
@@ -62,4 +64,6 @@ This document breaks down the major functional modules within the client and ser
 - **`topics.js`**: Canonical slug mapping preventing discrepancies between singular and plural forms (e.g. `basics` vs `basic`).
 - **`username.js`**: Handle validation (`^[a-zA-Z0-9][a-zA-Z0-9_-]{2,23}$`), reserved-word guards, and collision-free unique handle generation.
 - **`userStats.js` & `corsConfig.js`**: Lightweight difficulty-wise solved/total calculation (`buildUserSolveStats`) and environment-driven CORS allowlists (`createStatsCorsOptions`, `createGlobalCorsOptions`) for external integrations.
+- **`platformProfiles.js`**: Normalization, pasted-URL prefix stripping, and validation for the 10 supported external coding platform handles (`normalizePlatformHandle`, `normalizeStoredPlatformProfiles`, `extractPlatformProfileUpdates`).
+- **`routes/codingProfiles.js` & `services/verification/`**: Orchestrates external account ownership verification (`verificationTokens.js`, bio challenge hash validation) and incremental submission sync (`ExternalVerificationService.js`, `LeetCodeVerificationAdapter.js`, `GFGVerificationAdapter.js`) with feature flags (`verificationConfig.js`), per-user cooldowns, concurrency locks, and deterministic URL slug normalization (`externalProblemMapper.js`).
 

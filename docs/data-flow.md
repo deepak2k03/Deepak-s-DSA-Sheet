@@ -121,3 +121,37 @@ sequenceDiagram
     Client->>Client: Render in sandboxed iframe (allow-scripts allow-same-origin)
 ```
 
+## 5. External Account Ownership & Submission Verification Flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User
+    participant UI as CodingProfilesCard / TopicPage
+    participant API as Express API
+    participant Svc as ExternalVerificationService
+    participant Adapter as LeetCode / GFG Adapter
+    participant DB as MongoDB Atlas
+
+    User->>UI: Links handle & requests bio challenge
+    UI->>API: POST /api/coding-profiles/verify-ownership/start
+    API->>DB: Store hashed CQ-VERIFY token (15m TTL)
+    API-->>UI: Return challenge token & instructions
+    User->>UI: Adds token to bio & clicks Check Bio
+    UI->>API: POST /api/coding-profiles/verify-ownership
+    API->>Svc: confirmOwnershipChallenge()
+    Svc->>Adapter: Check public bio (feature-flagged)
+    alt Flag enabled & bio token matches
+        Svc->>DB: Mark connection VERIFIED
+    else Provider disabled or blocked
+        Svc->>DB: Transition connection to MANUAL_REVIEW
+    end
+    User->>UI: Clicks Verify on a specific problem
+    UI->>API: POST /api/problems/:problemId/verify
+    API->>Svc: verifySingleProblem({ userId, problemId })
+    Svc->>Adapter: Fetch recent accepted submissions (cooldown + cache guarded)
+    Svc->>Svc: Check ONLY problemId slug & 24-hour recency window
+    Svc->>DB: Upsert ProblemVerificationEvidence + UserProblemProgress for problemId only
+    API-->>UI: Return verified result or SUBMISSION_TOO_OLD / errorCode
+```
+

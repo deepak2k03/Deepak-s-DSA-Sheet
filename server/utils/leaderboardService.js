@@ -1,5 +1,6 @@
 const User = require('../models/User');
 const Settings = require('../models/Settings');
+const UserProblemProgress = require('../models/UserProblemProgress');
 
 const DEFAULT_LEADERBOARD_SETTINGS = {
   // Display settings
@@ -143,23 +144,21 @@ function calculateLevel(totalSolved) {
 }
 
 /**
- * Fetch and process all active user metrics
+ * Pure aggregator building verified-only leaderboard metrics per user.
+ * Manual / self-reported checkboxes never grant leaderboard eligibility.
  */
-async function getProcessedUsers(cacheDurationSeconds = 30) {
-  const now = Date.now();
-  const cacheDurationMs = Math.max(cacheDurationSeconds, 5) * 1000;
+function buildProcessedUsersFromVerifiedProgress(users, verifiedProgressDocs, nowObj = new Date()) {
+  const progressByUserId = new Map();
 
-  if (rawUserCache && (now - lastRawCacheTime < cacheDurationMs)) {
-    return { users: rawUserCache, lastUpdated: new Date(lastRawCacheTime).toISOString() };
+  for (const doc of verifiedProgressDocs || []) {
+    if (!doc || !doc.leaderboardEligible || doc.verificationStatus !== 'VERIFIED') continue;
+    const uid = String(doc.userId);
+    if (!progressByUserId.has(uid)) {
+      progressByUserId.set(uid, []);
+    }
+    progressByUserId.get(uid).push(doc);
   }
 
-  const users = await User.find({ isActive: { $ne: false } })
-    .select('username solvedProblems solvedHistory createdAt')
-    .lean();
-
-  // Date boundaries
-  const nowObj = new Date();
-  
   // Start of Week (Sunday 00:00:00)
   const startOfWeek = new Date(nowObj);
   startOfWeek.setDate(nowObj.getDate() - nowObj.getDay());
@@ -168,36 +167,48 @@ async function getProcessedUsers(cacheDurationSeconds = 30) {
   // Start of Month (1st day of month 00:00:00)
   const startOfMonth = new Date(nowObj.getFullYear(), nowObj.getMonth(), 1, 0, 0, 0);
 
-  const processed = users.map((user) => {
-    const solvedSet = new Set(user.solvedProblems || []);
-    const totalSolved = solvedSet.size;
+  return (users || []).map((user) => {
+    const uid = String(user._id || user.id || '');
+    const userVerifiedDocs = progressByUserId.get(uid) || [];
 
-    const history = user.solvedHistory || [];
+    // Canonical dedup by numeric/string problemId so multi-platform verification counts only once
+    const uniqueVerifiedByProblem = new Map();
+    for (const entry of userVerifiedDocs) {
+      const pid = String(entry.problemId);
+      const verifiedAt = entry.verifiedAt ? new Date(entry.verifiedAt) : null;
+      const validVerifiedAt = verifiedAt && !Number.isNaN(verifiedAt.getTime()) ? verifiedAt : null;
+      const existing = uniqueVerifiedByProblem.get(pid);
+      if (!existing || (validVerifiedAt && (!existing || validVerifiedAt < existing))) {
+        uniqueVerifiedByProblem.set(pid, validVerifiedAt);
+      }
+    }
+
+    const totalSolved = uniqueVerifiedByProblem.size;
     let lastSolvedAt = null;
     const weekSolvedSet = new Set();
     const monthSolvedSet = new Set();
+    const verifiedHistory = [];
 
-    for (const h of history) {
-      if (!h || !h.solvedAt) continue;
-      const d = new Date(h.solvedAt);
-      if (isNaN(d.getTime())) continue;
-
+    for (const [problemId, d] of uniqueVerifiedByProblem.entries()) {
+      if (!d) continue;
+      verifiedHistory.push({ problemId, solvedAt: d });
       if (!lastSolvedAt || d > lastSolvedAt) {
         lastSolvedAt = d;
       }
       if (d >= startOfWeek) {
-        weekSolvedSet.add(h.problemId);
+        weekSolvedSet.add(problemId);
       }
       if (d >= startOfMonth) {
-        monthSolvedSet.add(h.problemId);
+        monthSolvedSet.add(problemId);
       }
     }
 
-    const { maxStreak, currentStreak } = calculateStreaks(history);
+    const { maxStreak, currentStreak } = calculateStreaks(verifiedHistory);
 
     return {
       username: user.username || 'Anonymous',
       totalSolved,
+      verifiedSolved: totalSolved,
       solvedThisWeek: weekSolvedSet.size,
       solvedThisMonth: monthSolvedSet.size,
       maxStreak,
@@ -207,6 +218,32 @@ async function getProcessedUsers(cacheDurationSeconds = 30) {
       level: calculateLevel(totalSolved),
     };
   });
+}
+
+/**
+ * Fetch and process all active user metrics strictly from verified canonical completions
+ */
+async function getProcessedUsers(cacheDurationSeconds = 30) {
+  const now = Date.now();
+  const cacheDurationMs = Math.max(cacheDurationSeconds, 5) * 1000;
+
+  if (rawUserCache && (now - lastRawCacheTime < cacheDurationMs)) {
+    return { users: rawUserCache, lastUpdated: new Date(lastRawCacheTime).toISOString() };
+  }
+
+  const [users, verifiedProgressDocs] = await Promise.all([
+    User.find({ isActive: { $ne: false } })
+      .select('_id username createdAt')
+      .lean(),
+    UserProblemProgress.find({
+      leaderboardEligible: true,
+      verificationStatus: 'VERIFIED',
+    })
+      .select('userId problemId verifiedAt verificationStatus leaderboardEligible')
+      .lean(),
+  ]);
+
+  const processed = buildProcessedUsersFromVerifiedProgress(users, verifiedProgressDocs, new Date(now));
 
   rawUserCache = processed;
   lastRawCacheTime = now;
@@ -373,5 +410,6 @@ module.exports = {
   getLastCacheTime,
   calculateStreaks,
   calculateLevel,
+  buildProcessedUsersFromVerifiedProgress,
   queryLeaderboard,
 };

@@ -1,9 +1,24 @@
+import type { PlatformProfiles } from './platformProfiles';
+
+export interface UserProblemProgressItem {
+  problemId: number;
+  personalCompletionStatus: 'NOT_SOLVED' | 'SELF_REPORTED' | 'VERIFIED';
+  verificationStatus: 'UNVERIFIED' | 'VERIFIED' | 'PENDING' | 'FAILED' | 'RATE_LIMITED' | 'REVOKED';
+  leaderboardEligible: boolean;
+  verifiedPlatforms: Array<'LEETCODE' | 'GFG'>;
+  verifiedAt?: string | null;
+}
+
 export interface StoredUser {
   id?: string;
   username: string;
   displayName?: string;
+  platformProfiles?: PlatformProfiles;
   email: string;
   solvedProblems?: string[];
+  verifiedProblemIds?: string[];
+  selfReportedProblemIds?: string[];
+  problemProgress?: UserProblemProgressItem[];
   solvedHistory?: Array<{ problemId: string; solvedAt: string }>;
   role?: 'user' | 'admin';
   isActive?: boolean;

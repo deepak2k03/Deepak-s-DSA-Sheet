@@ -8,12 +8,29 @@ const POTD = require('../models/POTD');
 const AuditLog = require('../models/AuditLog');
 const Visualizer = require('../models/Visualizer');
 const VisualizerCategory = require('../models/VisualizerCategory');
+const CodingPlatformConnection = require('../models/CodingPlatformConnection');
+const CodingAccountVerificationChallenge = require('../models/CodingAccountVerificationChallenge');
+const ProblemVerificationEvidence = require('../models/ProblemVerificationEvidence');
+const UserProblemProgress = require('../models/UserProblemProgress');
+const PlatformSyncLog = require('../models/PlatformSyncLog');
 const crypto = require('crypto');
 const multer = require('multer');
 const auth = require('../middleware/auth');
 const adminOnly = require('../middleware/admin');
 const { clearProblemsCache } = require('../utils/problemCache');
 const { clearLeaderboardCache } = require('../utils/leaderboardCache');
+const {
+  extractExternalReferencesFromUrl,
+  sanitizeExternalReferences,
+  mergeExternalReferences,
+} = require('../utils/externalProblemMapper');
+const {
+  getVerificationConfig,
+  updateVerificationProviderSettings,
+} = require('../utils/verificationConfig');
+const {
+  recalculateUserProblemEligibility,
+} = require('../services/verification/ExternalVerificationService');
 const {
   getLeaderboardSettings,
   updateLeaderboardSettings,
@@ -101,6 +118,7 @@ const serializeProblem = (problem) => ({
   visualizerSlug: problem.visualizerSlug || '',
   hasVisualizer: Boolean(problem.hasVisualizer || problem.visualizerSlug),
   approaches: problem.approaches || [],
+  externalReferences: problem.externalReferences || [],
   isDeleted: Boolean(problem.isDeleted),
   deletedAt: problem.deletedAt || null,
   createdAt: problem.createdAt,
@@ -614,6 +632,11 @@ router.post('/problems', async (req, res) => {
     }
 
     const effectiveVisSlug = (visualizerSlug || '').trim();
+    const explicitRefs = sanitizeExternalReferences(req.body.externalReferences);
+    const derivedRefs = extractExternalReferencesFromUrl(link.trim());
+    const externalReferences =
+      explicitRefs.length > 0 ? explicitRefs : derivedRefs;
+
     const problem = await Problem.create({
       id: nextProblemNumber,
       title: title.trim(),
@@ -628,6 +651,7 @@ router.post('/problems', async (req, res) => {
       visualizerSlug: effectiveVisSlug,
       hasVisualizer: Boolean(hasVisualizer || effectiveVisSlug),
       approaches: Array.isArray(approaches) ? approaches : [],
+      externalReferences,
       isDeleted: false,
       deletedAt: null,
     });
@@ -715,6 +739,14 @@ router.put('/problems/:problemId', async (req, res) => {
     problem.videoSolutionUrl = videoSolutionUrl !== undefined ? String(videoSolutionUrl).trim() : problem.videoSolutionUrl;
     if (approaches !== undefined) {
       problem.approaches = Array.isArray(approaches) ? approaches : problem.approaches;
+    }
+    if (req.body.externalReferences !== undefined) {
+      problem.externalReferences = sanitizeExternalReferences(req.body.externalReferences);
+    } else if (link !== undefined) {
+      problem.externalReferences = mergeExternalReferences(
+        problem.externalReferences,
+        extractExternalReferencesFromUrl(problem.link)
+      );
     }
 
     if (visualizerSlug !== undefined) {
@@ -2068,6 +2100,392 @@ router.post('/leaderboard/refresh', async (req, res) => {
     });
   } catch (error) {
     console.error('Admin refresh leaderboard error:', error);
+    return res.status(500).json({ msg: 'Server Error' });
+  }
+});
+
+// ==============================================
+// EXTERNAL VERIFICATION & MAPPING ADMIN ROUTES
+// ==============================================
+
+router.get('/verification/overview', async (req, res) => {
+  try {
+    const [config, connectionsByStatus, pendingManualCount, failedSyncs24h, activeProblems] =
+      await Promise.all([
+        getVerificationConfig(),
+        CodingPlatformConnection.aggregate([
+          { $match: { connectionStatus: 'ACTIVE' } },
+          { $group: { _id: { platform: '$platform', ownershipStatus: '$ownershipStatus' }, count: { $sum: 1 } } },
+        ]),
+        CodingPlatformConnection.countDocuments({
+          connectionStatus: 'ACTIVE',
+          ownershipStatus: 'MANUAL_REVIEW',
+        }),
+        PlatformSyncLog.countDocuments({
+          syncStatus: { $in: ['FAILED', 'RATE_LIMITED', 'UNAVAILABLE'] },
+          startedAt: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+        }),
+        Problem.find({ isDeleted: { $ne: true } }).select('id title link externalReferences').lean(),
+      ]);
+
+    const unmappedProblems = activeProblems.filter((p) => {
+      const explicit = sanitizeExternalReferences(p.externalReferences);
+      if (explicit.length > 0) return false;
+      return extractExternalReferencesFromUrl(p.link).length === 0;
+    });
+
+    return res.json({
+      providers: config.providers,
+      syncCooldownSeconds: config.syncCooldownSeconds,
+      pendingManualCount,
+      failedSyncs24h,
+      unmappedProblemsCount: unmappedProblems.length,
+      connectionsByStatus,
+    });
+  } catch (error) {
+    console.error('Admin verification overview error:', error);
+    return res.status(500).json({ msg: 'Server Error' });
+  }
+});
+
+router.post('/verification/providers', async (req, res) => {
+  try {
+    const updated = await updateVerificationProviderSettings(req.body || {});
+
+    await writeAuditLog(req, {
+      action: 'admin.verification.providers.update',
+      entityType: 'settings',
+      entityId: 'verification_providers',
+      metadata: updated,
+    });
+
+    return res.json({
+      msg: 'Verification provider settings updated successfully',
+      providers: {
+        LEETCODE: Boolean(updated.LEETCODE),
+        GFG: Boolean(updated.GFG),
+      },
+      syncCooldownSeconds: updated.syncCooldownSeconds,
+    });
+  } catch (error) {
+    console.error('Admin update verification providers error:', error);
+    return res.status(500).json({ msg: 'Server Error' });
+  }
+});
+
+router.get('/verification/connections', async (req, res) => {
+  try {
+    const { page, limit, skip } = parsePaging(req.query);
+    const filter = {};
+    if (req.query.platform && req.query.platform !== 'all') {
+      filter.platform = String(req.query.platform).toUpperCase();
+    }
+    if (req.query.ownershipStatus && req.query.ownershipStatus !== 'all') {
+      filter.ownershipStatus = String(req.query.ownershipStatus).toUpperCase();
+    }
+    if (req.query.connectionStatus && req.query.connectionStatus !== 'all') {
+      filter.connectionStatus = String(req.query.connectionStatus).toUpperCase();
+    }
+    if (req.query.q) {
+      filter.usernameLower = { $regex: String(req.query.q).trim().toLowerCase(), $options: 'i' };
+    }
+
+    const [total, docs] = await Promise.all([
+      CodingPlatformConnection.countDocuments(filter),
+      CodingPlatformConnection.find(filter)
+        .populate('userId', 'username email role')
+        .sort({ updatedAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+    ]);
+
+    const items = docs.map((c) => ({
+      id: String(c._id),
+      platform: c.platform,
+      username: c.username,
+      ownershipStatus: c.ownershipStatus,
+      ownershipVerifiedAt: c.ownershipVerifiedAt,
+      ownershipReviewedBy: c.ownershipReviewedBy || '',
+      connectionStatus: c.connectionStatus,
+      lastSyncedAt: c.lastSyncedAt,
+      lastSyncStatus: c.lastSyncStatus,
+      lastSyncError: c.lastSyncError || '',
+      user: c.userId
+        ? {
+            id: String(c.userId._id),
+            username: c.userId.username,
+            email: c.userId.email,
+          }
+        : null,
+      createdAt: c.createdAt,
+      updatedAt: c.updatedAt,
+    }));
+
+    return res.json(paginate(items, total, page, limit));
+  } catch (error) {
+    console.error('Admin verification connections error:', error);
+    return res.status(500).json({ msg: 'Server Error' });
+  }
+});
+
+router.patch('/verification/connections/:connectionId/review', async (req, res) => {
+  try {
+    const decision = String(req.body?.decision || '').trim().toUpperCase();
+    if (!['APPROVE', 'REVOKE'].includes(decision)) {
+      return res.status(400).json({ msg: 'Decision must be APPROVE or REVOKE' });
+    }
+
+    const connection = await CodingPlatformConnection.findById(req.params.connectionId);
+    if (!connection) {
+      return res.status(404).json({ msg: 'Coding platform connection not found' });
+    }
+
+    if (decision === 'APPROVE') {
+      const conflict = await CodingPlatformConnection.findOne({
+        platform: connection.platform,
+        usernameLower: connection.usernameLower,
+        connectionStatus: 'ACTIVE',
+        ownershipStatus: 'VERIFIED',
+        userId: { $ne: connection.userId },
+      }).lean();
+
+      if (conflict) {
+        return res.status(409).json({
+          msg: `Cannot approve: ${connection.username} is already verified on another user account.`,
+        });
+      }
+
+      connection.ownershipStatus = 'VERIFIED';
+      connection.ownershipVerifiedAt = new Date();
+      connection.ownershipReviewedBy = req.currentUser?.email || 'admin';
+      await connection.save();
+
+      await CodingAccountVerificationChallenge.updateMany(
+        { connectionId: connection._id, status: { $in: ['PENDING', 'MANUAL_REVIEW'] } },
+        { $set: { status: 'VERIFIED', consumedAt: new Date() } }
+      );
+    } else {
+      connection.ownershipStatus = 'REVOKED';
+      connection.connectionStatus = 'SUSPENDED';
+      connection.ownershipReviewedBy = req.currentUser?.email || 'admin';
+      await connection.save();
+
+      const affected = await ProblemVerificationEvidence.find({
+        connectionId: connection._id,
+        eligibilityStatus: 'ELIGIBLE',
+      })
+        .select('problemId')
+        .lean();
+
+      const problemIds = affected.map((a) => a.problemId);
+      if (problemIds.length > 0) {
+        await ProblemVerificationEvidence.updateMany(
+          { connectionId: connection._id, eligibilityStatus: 'ELIGIBLE' },
+          {
+            $set: {
+              eligibilityStatus: 'REVOKED',
+              revokedAt: new Date(),
+              revokedBy: req.currentUser?.email || 'admin',
+              revokedReason: String(req.body?.reason || 'Revoked by administrator'),
+            },
+          }
+        );
+        await recalculateUserProblemEligibility(connection.userId, problemIds);
+        clearLeaderboardCache();
+      }
+    }
+
+    await writeAuditLog(req, {
+      action: `admin.verification.connection.${decision.toLowerCase()}`,
+      entityType: 'coding_platform_connection',
+      entityId: String(connection._id),
+      metadata: {
+        platform: connection.platform,
+        username: connection.username,
+        ownershipStatus: connection.ownershipStatus,
+        reason: req.body?.reason || '',
+      },
+    });
+
+    return res.json({
+      msg: `Connection ${decision === 'APPROVE' ? 'approved' : 'revoked'} successfully`,
+      connection: {
+        id: String(connection._id),
+        ownershipStatus: connection.ownershipStatus,
+        connectionStatus: connection.connectionStatus,
+      },
+    });
+  } catch (error) {
+    console.error('Admin review connection error:', error);
+    return res.status(500).json({ msg: 'Server Error' });
+  }
+});
+
+router.get('/verification/sync-logs', async (req, res) => {
+  try {
+    const { page, limit, skip } = parsePaging(req.query);
+    const filter = {};
+    if (req.query.platform && req.query.platform !== 'all') {
+      filter.platform = String(req.query.platform).toUpperCase();
+    }
+    if (req.query.syncStatus && req.query.syncStatus !== 'all') {
+      filter.syncStatus = String(req.query.syncStatus).toUpperCase();
+    }
+
+    const [total, logs] = await Promise.all([
+      PlatformSyncLog.countDocuments(filter),
+      PlatformSyncLog.find(filter)
+        .populate('userId', 'username email')
+        .sort({ startedAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+    ]);
+
+    const items = logs.map((l) => ({
+      id: String(l._id),
+      platform: l.platform,
+      syncStatus: l.syncStatus,
+      fetchedCount: l.fetchedCount,
+      matchedCount: l.matchedCount,
+      newlyVerifiedCount: l.newlyVerifiedCount,
+      alreadyVerifiedCount: l.alreadyVerifiedCount,
+      startedAt: l.startedAt,
+      completedAt: l.completedAt,
+      errorCode: l.errorCode || '',
+      errorMessage: l.errorMessage || '',
+      user: l.userId
+        ? { id: String(l.userId._id), username: l.userId.username, email: l.userId.email }
+        : null,
+    }));
+
+    return res.json(paginate(items, total, page, limit));
+  } catch (error) {
+    console.error('Admin sync logs error:', error);
+    return res.status(500).json({ msg: 'Server Error' });
+  }
+});
+
+router.get('/verification/evidence', async (req, res) => {
+  try {
+    const { page, limit, skip } = parsePaging(req.query);
+    const filter = {};
+    if (req.query.platform && req.query.platform !== 'all') {
+      filter.platform = String(req.query.platform).toUpperCase();
+    }
+    if (req.query.eligibilityStatus && req.query.eligibilityStatus !== 'all') {
+      filter.eligibilityStatus = String(req.query.eligibilityStatus).toUpperCase();
+    }
+    if (req.query.problemId) {
+      const pid = Number(req.query.problemId);
+      if (Number.isInteger(pid) && pid > 0) filter.problemId = pid;
+    }
+    if (req.query.q) {
+      filter.$or = [
+        { platformUsername: { $regex: String(req.query.q).trim(), $options: 'i' } },
+        { externalProblemSlug: { $regex: String(req.query.q).trim(), $options: 'i' } },
+      ];
+    }
+
+    const [total, items] = await Promise.all([
+      ProblemVerificationEvidence.countDocuments(filter),
+      ProblemVerificationEvidence.find(filter)
+        .populate('userId', 'username email')
+        .sort({ verifiedAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+    ]);
+
+    return res.json(
+      paginate(
+        items.map((ev) => ({
+          id: String(ev._id),
+          problemId: ev.problemId,
+          platform: ev.platform,
+          platformUsername: ev.platformUsername,
+          externalProblemSlug: ev.externalProblemSlug,
+          externalSubmissionId: ev.externalSubmissionId,
+          verifiedAt: ev.verifiedAt,
+          eligibilityStatus: ev.eligibilityStatus,
+          revokedReason: ev.revokedReason || '',
+          user: ev.userId
+            ? { id: String(ev.userId._id), username: ev.userId.username, email: ev.userId.email }
+            : null,
+        })),
+        total,
+        page,
+        limit
+      )
+    );
+  } catch (error) {
+    console.error('Admin verification evidence error:', error);
+    return res.status(500).json({ msg: 'Server Error' });
+  }
+});
+
+router.patch('/verification/evidence/:evidenceId/revoke', async (req, res) => {
+  try {
+    const evidence = await ProblemVerificationEvidence.findById(req.params.evidenceId);
+    if (!evidence) {
+      return res.status(404).json({ msg: 'Verification evidence record not found' });
+    }
+
+    const reason = String(req.body?.reason || 'Revoked during admin audit').trim();
+    evidence.eligibilityStatus = 'REVOKED';
+    evidence.revokedAt = new Date();
+    evidence.revokedBy = req.currentUser?.email || 'admin';
+    evidence.revokedReason = reason;
+    await evidence.save();
+
+    await recalculateUserProblemEligibility(evidence.userId, [evidence.problemId]);
+    clearLeaderboardCache();
+
+    await writeAuditLog(req, {
+      action: 'admin.verification.evidence.revoke',
+      entityType: 'problem_verification_evidence',
+      entityId: String(evidence._id),
+      metadata: {
+        userId: String(evidence.userId),
+        problemId: evidence.problemId,
+        platform: evidence.platform,
+        reason,
+      },
+    });
+
+    return res.json({ msg: 'Verified completion revoked and leaderboard eligibility recalculated.' });
+  } catch (error) {
+    console.error('Admin revoke evidence error:', error);
+    return res.status(500).json({ msg: 'Server Error' });
+  }
+});
+
+router.put('/verification/problems/:problemId/mappings', async (req, res) => {
+  try {
+    const problem = await Problem.findById(req.params.problemId);
+    if (!problem) {
+      return res.status(404).json({ msg: 'Problem not found' });
+    }
+
+    const sanitized = sanitizeExternalReferences(req.body?.externalReferences || []);
+    problem.externalReferences = sanitized;
+    await problem.save();
+    clearProblemsCache();
+
+    await writeAuditLog(req, {
+      action: 'admin.problem.external_references.update',
+      entityType: 'problem',
+      entityId: String(problem._id),
+      metadata: { problemId: problem.id, externalReferences: sanitized },
+    });
+
+    return res.json({
+      msg: 'External problem mappings updated',
+      problem: serializeProblem(problem),
+    });
+  } catch (error) {
+    console.error('Admin update problem mappings error:', error);
     return res.status(500).json({ msg: 'Server Error' });
   }
 });

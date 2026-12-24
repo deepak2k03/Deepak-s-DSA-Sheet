@@ -66,7 +66,8 @@ graph TD
 - **Security Middleware**: `helmet`, `cors` (configured with strict whitelist), custom account lockout limiter, and JWT bearer token parser.
 - **Route Handlers**:
   - `routes/auth.js`: Authentication, credential hashing, Google OAuth verification, password recovery.
-  - `routes/problems.js`: Problem bank indexing, completion tracking, personal notes.
+  - `routes/codingProfiles.js`: Linked coding platform connections, bio ownership challenges, and verified sync endpoints.
+  - `routes/problems.js`: Problem bank indexing, personal completion tracking, single-problem external verification, personal notes.
   - `routes/topics.js`: Canonical topic listing and taxonomy.
   - `routes/visualizers.js`: Visualizer metadata streaming and asset retrieval.
   - `routes/daily.js`: Problem of the Day (POTD) scheduling and progression.
@@ -91,9 +92,13 @@ graph TD
    - The helper `getCanonicalTopicSlug` ensures topic identifiers remain uniform between frontend routes, database queries, and URL slugs (e.g., standardizing `basics` and `basic`).
 
 4. **Progressive Level Formula**:
-   - User level progression is computed deterministically from total solved count:
+   - User level progression is computed deterministically from verified solved count:
 
 $$
 \text{Level} = \lfloor\sqrt{\text{totalSolved} \times 0.45}\rfloor + 1
 $$
+
+5. **Verified-Only Leaderboard Eligibility**:
+   - Manual problem completion toggles (`POST /api/problems/sync`) track personal progress (`SELF_REPORTED`) without modifying competitive rankings.
+   - Leaderboard scores, streaks, weekly/monthly metrics, and levels are aggregated exclusively from canonically verified `UserProblemProgress` records (`leaderboardEligible: true && verificationStatus === 'VERIFIED'`) backed by `ProblemVerificationEvidence`.
 
