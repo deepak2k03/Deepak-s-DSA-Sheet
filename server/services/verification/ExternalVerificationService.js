@@ -36,8 +36,8 @@ const isWithinSubmissionWindow = (solvedAt, maxAgeHours = 24, nowMs = Date.now()
   if (Number.isNaN(tsMs)) return false;
   const maxAgeMs = Math.max(1, maxAgeHours) * 60 * 60 * 1000;
   const ageMs = nowMs - tsMs;
-  // Allow slight 5-minute clock skew forward; strictly enforce maxAgeMs backward
-  return ageMs >= -5 * 60 * 1000 && ageMs <= maxAgeMs;
+  // Allow slight 15-minute clock skew forward; strictly enforce maxAgeMs backward
+  return ageMs >= -15 * 60 * 1000 && ageMs <= maxAgeMs;
 };
 
 const buildProblemSlugLookup = (problems) => {
@@ -727,23 +727,41 @@ class ExternalVerificationService {
       const slugMatches = records.filter((rec) => targetSlugs.has(rec.problemSlug));
 
       if (slugMatches.length === 0) {
+        console.info('[verification] No slug match found', {
+          problemId: numericId,
+          platform: conn.platform,
+          targetSlugs: Array.from(targetSlugs),
+          fetchedCount: records.length,
+          sampleSlugs: records.slice(0, 5).map((r) => r.problemSlug),
+        });
         continue;
       }
 
       // Enforce 24-hour recency rule cleanly (and ensure previously unticked submission IDs require a fresh submission)
       const freshMatch = slugMatches.find((rec) => {
         if (!isWithinSubmissionWindow(rec.solvedAt, maxAgeHours, nowMs)) return false;
+        const recMs = new Date(rec.solvedAt).getTime();
         const subId = rec.externalSubmissionId ? String(rec.externalSubmissionId).trim() : '';
-        if (subId && resetSubIds.has(subId)) {
+        if (subId && resetSubIds.has(subId) && (!unverifiedAtMs || recMs <= unverifiedAtMs + 5000)) {
           return false;
         }
-        if (!subId && unverifiedAtMs && new Date(rec.solvedAt).getTime() <= unverifiedAtMs) {
+        if (!subId && unverifiedAtMs && recMs <= unverifiedAtMs) {
           return false;
         }
         return true;
       });
 
       if (!freshMatch) {
+        console.info('[verification] Submission rejected by 24h/reset filter', {
+          problemId: numericId,
+          platform: conn.platform,
+          targetSlugs: Array.from(targetSlugs),
+          matches: slugMatches.map((m) => ({
+            slug: m.problemSlug,
+            subId: m.externalSubmissionId,
+            solvedAt: m.solvedAt ? new Date(m.solvedAt).toISOString() : null,
+          })),
+        });
         foundNonQualifyingSubmission = true;
         continue;
       }

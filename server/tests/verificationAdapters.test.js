@@ -5,7 +5,10 @@ const {
   matchesChallengeTokenHash,
 } = require('../utils/verificationTokens');
 const { LeetCodeVerificationAdapter } = require('../services/verification/adapters/LeetCodeVerificationAdapter');
-const { GFGVerificationAdapter } = require('../services/verification/adapters/GFGVerificationAdapter');
+const {
+  GFGVerificationAdapter,
+  parseGfgTimestamp,
+} = require('../services/verification/adapters/GFGVerificationAdapter');
 
 describe('verification tokens and platform adapters (mocked fixtures)', () => {
   it('generates CSPRNG CQ-VERIFY tokens and verifies SHA-256 hash in bio text', () => {
@@ -145,6 +148,10 @@ describe('verification tokens and platform adapters (mocked fixtures)', () => {
     assert.equal(res.records.length, 2);
     assert.equal(res.records[0].problemSlug, 'kadanes-algorithm-1587115620');
     assert.equal(res.records[1].problemSlug, 'key-pair5616');
+
+    // Naive GFG timestamps without offset parse cleanly as IST (+05:30)
+    const istDate = parseGfgTimestamp('2026-12-25 09:30:00');
+    assert.equal(istDate.toISOString(), '2026-12-25T04:00:00.000Z');
 
     const countOnlyAdapter = new GFGVerificationAdapter({
       isEnabledFn: async () => true,

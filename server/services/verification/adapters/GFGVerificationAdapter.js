@@ -8,6 +8,54 @@ const {
   executeWithBoundedBackoff,
 } = require('./BaseVerificationAdapter');
 
+const parseGfgTimestamp = (rawValue) => {
+  if (rawValue === null || rawValue === undefined || rawValue === '') return null;
+
+  if (typeof rawValue === 'number' || /^\d+$/.test(String(rawValue).trim())) {
+    const num = Number(rawValue);
+    if (!Number.isFinite(num) || num <= 0) return null;
+    const ms = num < 1e12 ? num * 1000 : num;
+    const d = new Date(ms);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  const str = String(rawValue).trim();
+  if (!str) return null;
+
+  // If timezone is explicitly present (Z or +HH:MM / -HH:MM), parse directly
+  if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(str)) {
+    const d = new Date(str);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  // Naive GFG timestamps ("YYYY-MM-DD HH:mm:ss" or "YYYY-MM-DDTHH:mm:ss") are in IST (+05:30)
+  const ymdHmsMatch = str.match(/^(\d{4}-\d{2}-\d{2})[T\s](\d{2}:\d{2}:\d{2}(?:\.\d+)?)$/);
+  if (ymdHmsMatch) {
+    const d = new Date(`${ymdHmsMatch[1]}T${ymdHmsMatch[2]}+05:30`);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  const d = new Date(str);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
+const getIstCurrentAndPrevMonth = (nowMs = Date.now()) => {
+  // Shift to IST (+05:30) to align with GFG monthly submission partitioning
+  const istDate = new Date(nowMs + 5.5 * 60 * 60 * 1000);
+  const year = istDate.getUTCFullYear();
+  const month = istDate.getUTCMonth() + 1;
+  const day = istDate.getUTCDate();
+
+  const periods = [{ requestType: '', year, month }];
+  if (day <= 2) {
+    const prevMonth = month === 1 ? 12 : month - 1;
+    const prevYear = month === 1 ? year - 1 : year;
+    periods.push({ requestType: '', year: prevYear, month: prevMonth });
+  }
+  periods.push({ requestType: '', year: '', month: '' });
+  return periods;
+};
+
 class GFGVerificationAdapter {
   constructor(options = {}) {
     this.platform = 'GFG';
@@ -155,9 +203,15 @@ class GFGVerificationAdapter {
 
       if (!slug) continue;
 
-      const solvedAtRaw = item.user_subtime || item.timestamp || null;
-      const parsedDate = solvedAtRaw ? new Date(solvedAtRaw) : null;
-      const solvedAt = parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : null;
+      const solvedAtRaw =
+        item.user_subtime ||
+        item.subtime ||
+        item.timestamp ||
+        item.submitted_at ||
+        item.solved_at ||
+        item.created_at ||
+        null;
+      const solvedAt = parseGfgTimestamp(solvedAtRaw);
 
       const record = {
         platform: 'GFG',
@@ -175,7 +229,14 @@ class GFGVerificationAdapter {
         fetchedAt,
       };
 
-      deduped.set(slug, record);
+      const existingRec = deduped.get(slug);
+      if (
+        !existingRec ||
+        (!existingRec.solvedAt && record.solvedAt) ||
+        (existingRec.solvedAt && record.solvedAt && record.solvedAt.getTime() > existingRec.solvedAt.getTime())
+      ) {
+        deduped.set(slug, record);
+      }
     }
 
     return Array.from(deduped.values());
@@ -197,6 +258,9 @@ class GFGVerificationAdapter {
           headers: {
             'Content-Type': 'application/json',
             Accept: 'application/json',
+            Referer: 'https://www.geeksforgeeks.org/',
+            Origin: 'https://www.geeksforgeeks.org',
+            'User-Agent': 'Mozilla/5.0 (compatible; CareerQuant-DSA-Sheet/1.0)',
           },
           body: JSON.stringify(bodyPayload),
         },
@@ -245,9 +309,12 @@ class GFGVerificationAdapter {
     const fetchedAt = new Date();
     const allBySlug = new Map();
 
-    const periods = Array.isArray(options.periods) && options.periods.length > 0
-      ? options.periods
-      : [{ requestType: '', year: options.year || '', month: options.month || '' }];
+    const periods =
+      Array.isArray(options.periods) && options.periods.length > 0
+        ? options.periods
+        : options.year || options.month
+          ? [{ requestType: '', year: options.year || '', month: options.month || '' }]
+          : getIstCurrentAndPrevMonth();
 
     for (let i = 0; i < periods.length; i += 1) {
       const period = periods[i];
@@ -255,18 +322,19 @@ class GFGVerificationAdapter {
         const raw = await this.fetchSubmissionsPage(cleanUsername, period);
         const parsedRecords = this.parseSubmissionPayload(raw, fetchedAt);
         for (const rec of parsedRecords) {
-          allBySlug.set(rec.problemSlug, rec);
+          const prev = allBySlug.get(rec.problemSlug);
+          if (
+            !prev ||
+            (!prev.solvedAt && rec.solvedAt) ||
+            (prev.solvedAt && rec.solvedAt && rec.solvedAt.getTime() > prev.solvedAt.getTime())
+          ) {
+            allBySlug.set(rec.problemSlug, rec);
+          }
         }
       } catch (err) {
-        if (i === 0 || allBySlug.size === 0) {
+        if (i === periods.length - 1 && allBySlug.size === 0) {
           throw err;
         }
-        return {
-          platform: 'GFG',
-          records: Array.from(allBySlug.values()),
-          partial: true,
-          warning: err.message,
-        };
       }
     }
 
@@ -280,4 +348,5 @@ class GFGVerificationAdapter {
 
 module.exports = {
   GFGVerificationAdapter,
+  parseGfgTimestamp,
 };

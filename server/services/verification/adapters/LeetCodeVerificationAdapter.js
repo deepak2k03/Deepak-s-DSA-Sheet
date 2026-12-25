@@ -73,6 +73,9 @@ class LeetCodeVerificationAdapter {
           headers: {
             'Content-Type': 'application/json',
             Accept: 'application/json',
+            Referer: 'https://leetcode.com',
+            Origin: 'https://leetcode.com',
+            'User-Agent': 'Mozilla/5.0 (compatible; CareerQuant-DSA-Sheet/1.0)',
           },
           body: JSON.stringify({ query, variables }),
         },
