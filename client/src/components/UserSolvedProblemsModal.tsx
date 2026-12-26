@@ -19,7 +19,8 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { apiUrl } from '../config';
-import { getStoredUser } from '../utils/auth';
+import { getStoredUser, type ProfilePictureInfo } from '../utils/auth';
+import { UserAvatar } from './UserAvatar';
 
 export interface SolvedProblemItem {
   id: number;
@@ -52,6 +53,9 @@ export interface TopicBreakdownItem {
 export interface UserProfileResponse {
   user: {
     username: string;
+    displayName?: string;
+    avatarUrl?: string | null;
+    profilePicture?: ProfilePictureInfo | null;
     role: string;
     createdAt: string;
     level: number;
@@ -256,10 +260,11 @@ export const UserSolvedProblemsModal: React.FC<UserSolvedProblemsModalProps> = (
         {/* Header Bar */}
         <div className="flex items-start justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-4 sm:p-6">
           <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
-            {/* Avatar Initial */}
-            <div className="h-12 w-12 sm:h-14 sm:w-14 rounded-2xl bg-emerald-600 dark:bg-emerald-500 text-white font-bold text-xl sm:text-2xl flex items-center justify-center shrink-0">
-              {(username || 'U').charAt(0).toUpperCase()}
-            </div>
+            <UserAvatar
+              user={data?.user || { username: username || '' }}
+              size={52}
+              lazy={false}
+            />
 
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">

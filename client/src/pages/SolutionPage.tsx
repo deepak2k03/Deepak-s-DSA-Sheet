@@ -21,6 +21,7 @@ import Footer from '../components/Footer';
 import VisualizerFrame from '../components/VisualizerFrame';
 import CodeBlock from '../components/CodeBlock';
 import { apiUrl } from '../config';
+import { resolveProblemPlatformInfo } from '../utils/platformProfiles';
 
 type Language = 'C++' | 'Java' | 'Python' | 'JavaScript' | string;
 
@@ -222,7 +223,7 @@ const SolutionPage: React.FC = () => {
                 rel="noreferrer"
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)] transition"
               >
-                <span>Solve on Platform</span>
+                <span>Solve on {resolveProblemPlatformInfo(problem.link).name}</span>
                 <ExternalLink size={13} />
               </a>
             )}

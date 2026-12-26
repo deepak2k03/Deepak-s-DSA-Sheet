@@ -16,10 +16,27 @@ const getRoleForEmail = (email, fallbackRole = 'user') => {
   return getAdminEmailSet().has(email.trim().toLowerCase()) ? 'admin' : fallbackRole;
 };
 
+const sanitizePublicProfilePicture = (profilePicture) => {
+  if (!profilePicture || !profilePicture.url) {
+    return null;
+  }
+  return {
+    url: String(profilePicture.url),
+    updatedAt: profilePicture.updatedAt || null,
+  };
+};
+
+const sanitizePublicAvatarFields = (user) => ({
+  avatarUrl: user?.avatarUrl || null,
+  profilePicture: sanitizePublicProfilePicture(user?.profilePicture),
+});
+
 const sanitizeUser = (user) => ({
-  id: user.id,
+  id: user.id || (user._id ? String(user._id) : undefined),
   username: user.username,
   displayName: user.displayName || '',
+  avatarUrl: user.avatarUrl || null,
+  profilePicture: sanitizePublicProfilePicture(user.profilePicture),
   platformProfiles: normalizeStoredPlatformProfiles(user.platformProfiles),
   email: user.email,
   solvedProblems: user.solvedProblems || [],
@@ -35,5 +52,7 @@ const sanitizeUser = (user) => ({
 
 module.exports = {
   getRoleForEmail,
+  sanitizePublicProfilePicture,
+  sanitizePublicAvatarFields,
   sanitizeUser,
 };

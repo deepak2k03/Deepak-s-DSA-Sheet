@@ -8,7 +8,7 @@ const platformSyncLogSchema = new mongoose.Schema(
       ref: 'CodingPlatformConnection',
       default: null,
     },
-    platform: { type: String, enum: ['LEETCODE', 'GFG'], required: true },
+    platform: { type: String, enum: ['LEETCODE', 'GFG', 'CODEFORCES'], required: true },
     syncStatus: {
       type: String,
       enum: ['SUCCESS', 'PARTIAL', 'FAILED', 'RATE_LIMITED', 'UNAVAILABLE'],

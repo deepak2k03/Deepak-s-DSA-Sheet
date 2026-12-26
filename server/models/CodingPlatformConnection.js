@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 const codingPlatformConnectionSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-    platform: { type: String, enum: ['LEETCODE', 'GFG'], required: true },
+    platform: { type: String, enum: ['LEETCODE', 'GFG', 'CODEFORCES'], required: true },
     username: { type: String, required: true, trim: true },
     usernameLower: { type: String, required: true, trim: true, lowercase: true },
     ownershipStatus: {

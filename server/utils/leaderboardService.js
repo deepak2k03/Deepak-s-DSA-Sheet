@@ -1,6 +1,7 @@
 const User = require('../models/User');
 const Settings = require('../models/Settings');
 const UserProblemProgress = require('../models/UserProblemProgress');
+const { sanitizePublicAvatarFields } = require('./userAccess');
 
 const DEFAULT_LEADERBOARD_SETTINGS = {
   // Display settings
@@ -207,6 +208,7 @@ function buildProcessedUsersFromVerifiedProgress(users, verifiedProgressDocs, no
 
     return {
       username: user.username || 'Anonymous',
+      ...sanitizePublicAvatarFields(user),
       totalSolved,
       verifiedSolved: totalSolved,
       solvedThisWeek: weekSolvedSet.size,
@@ -233,7 +235,7 @@ async function getProcessedUsers(cacheDurationSeconds = 30) {
 
   const [users, verifiedProgressDocs] = await Promise.all([
     User.find({ isActive: { $ne: false } })
-      .select('_id username createdAt')
+      .select('_id username createdAt avatarUrl profilePicture.url profilePicture.updatedAt')
       .lean(),
     UserProblemProgress.find({
       leaderboardEligible: true,

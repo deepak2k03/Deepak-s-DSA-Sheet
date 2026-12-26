@@ -18,7 +18,7 @@ const userProblemProgressSchema = new mongoose.Schema(
     verifiedAt: { type: Date, default: null },
     unverifiedAt: { type: Date, default: null },
     resetSubmissionIds: [{ type: String }],
-    verifiedPlatforms: [{ type: String, enum: ['LEETCODE', 'GFG'] }],
+    verifiedPlatforms: [{ type: String, enum: ['LEETCODE', 'GFG', 'CODEFORCES'] }],
     leaderboardEligible: { type: Boolean, default: false },
     lastVerificationError: { type: String, default: '' },
   },

@@ -59,7 +59,7 @@ describe('client problem verification display states', () => {
     assert.ok(formatSyncErrorMessage('UNSUPPORTED_MAPPING').includes('mapping'));
   });
 
-  test('detects when external verification is required (LeetCode & GFG only)', () => {
+  test('detects when external verification is required (LeetCode, GFG & Codeforces)', () => {
     assert.equal(
       requiresExternalVerificationForProblem({ link: 'https://leetcode.com/problems/two-sum/' }),
       true
@@ -69,6 +69,24 @@ describe('client problem verification display states', () => {
         link: 'https://www.geeksforgeeks.org/problems/kadanes-algorithm-1587115620/1',
       }),
       true
+    );
+    assert.equal(
+      requiresExternalVerificationForProblem({
+        link: 'https://codeforces.com/problemset/problem/4/A',
+      }),
+      true
+    );
+    assert.equal(
+      requiresExternalVerificationForProblem({
+        link: 'https://codeforces.com/contest/1900/problem/B1',
+      }),
+      true
+    );
+    assert.equal(
+      requiresExternalVerificationForProblem({
+        link: 'https://codeforces.com/profile/tourist',
+      }),
+      false
     );
     assert.equal(
       requiresExternalVerificationForProblem({
@@ -85,9 +103,26 @@ describe('client problem verification display states', () => {
     assert.equal(
       requiresExternalVerificationForProblem({
         link: 'https://custom.example.com/q1',
-        externalReferences: [{ platform: 'LEETCODE', slug: 'two-sum', verifiedMapping: true }],
+        externalReferences: [{ platform: 'CODEFORCES', slug: '4-a', verifiedMapping: true }],
       }),
       true
     );
+
+    const cfProgress = new Map<number, ProblemProgressSummary>([
+      [
+        10,
+        {
+          problemId: 10,
+          personalCompletionStatus: 'VERIFIED',
+          verificationStatus: 'VERIFIED',
+          leaderboardEligible: true,
+          verifiedPlatforms: ['CODEFORCES'],
+          verifiedAt: '2026-12-26T00:00:00Z',
+        },
+      ],
+    ]);
+    const cfResolved = resolveProblemCompletionState(10, ['10'], cfProgress, new Set(), new Set(), true);
+    assert.equal(cfResolved.state, 'VERIFIED');
+    assert.ok(cfResolved.tooltip.includes('Codeforces'));
   });
 });

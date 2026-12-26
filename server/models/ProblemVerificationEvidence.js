@@ -4,7 +4,7 @@ const problemVerificationEvidenceSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     problemId: { type: Number, required: true },
-    platform: { type: String, enum: ['LEETCODE', 'GFG'], required: true },
+    platform: { type: String, enum: ['LEETCODE', 'GFG', 'CODEFORCES'], required: true },
     platformUsername: { type: String, required: true, trim: true },
     connectionId: {
       type: mongoose.Schema.Types.ObjectId,

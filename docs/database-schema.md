@@ -13,6 +13,8 @@ Represents registered platform members, administrative users, and tracks learnin
 | `username` | String | Unique URL-safe user handle (3–24 chars: `[a-zA-Z0-9_-]`, trimmed). |
 | `usernameLower` | String | Lowercase normalized handle for case-insensitive unique indexing (sparse unique index). |
 | `displayName` | String | Optional display name preserved from Google OAuth or legacy migrations. |
+| `avatarUrl` | String | OAuth profile picture fallback URL (e.g., Google account picture), never deleted by custom avatar removal. |
+| `profilePicture` | Object | Custom R2 avatar metadata `{ url, key, updatedAt }` (`key` is server-internal and omitted from public responses). |
 | `platformProfiles` | Object | External coding platform usernames (`leetcode`, `codestudio`, `geeksforgeeks`, `interviewbit`, `codechef`, `codeforces`, `hackerrank`, `hackerearth`, `atcoder`, `algomaster`), each defaulting to `''`. |
 | `email` | String | Unique email address (indexed). |
 | `password` | String | Bcrypt password hash (salt rounds: 10). |
@@ -51,7 +53,7 @@ Contains all DSA curriculum problems and metadata.
 | `visualizerSlug` | String | Associated visualizer identifier, if available. |
 | `hasVisualizer` | Boolean | Flag indicating whether an interactive visualizer is linked. |
 | `topics` | ... |
-| `externalReferences` | [Object] | Canonical external judge mappings (`{ platform: 'LEETCODE' \| 'GFG', slug, externalProblemId, sourceUrl, verifiedMapping }`). |
+| `externalReferences` | [Object] | Canonical external judge mappings (`{ platform: 'LEETCODE' \| 'GFG' \| 'CODEFORCES', slug, externalProblemId, sourceUrl, verifiedMapping }`). |
 | `order` | Number | Explicit display order inside topic. Default: `0`. |
 | `isDeleted` | Boolean | Soft-deletion flag. Default: `false`. |
 | `deletedAt` | Date | Timestamp of deletion or `null`. |
@@ -144,9 +146,11 @@ Records privileged actions performed by administrators for accountability and ro
 
 ## 7. External Verification & Progress Models
 
-- **`CodingPlatformConnection` (`CodingPlatformConnection.js`)**: Stores `userId`, `platform` (`'LEETCODE' | 'GFG'`), `username`, `usernameLower`, `ownershipStatus` (`'UNVERIFIED' | 'PENDING' | 'VERIFIED' | 'MANUAL_REVIEW' | 'REVOKED'`), `ownershipVerifiedAt`, `lastSyncedAt`, `lastSyncStatus`, `connectionStatus` (`'ACTIVE' | 'DISCONNECTED' | 'SUSPENDED'`). Enforces a partial unique index `{ platform: 1, usernameLower: 1 }` for active verified connections.
+- **`CodingPlatformConnection` (`CodingPlatformConnection.js`)**: Stores `userId`, `platform` (`'LEETCODE' | 'GFG' | 'CODEFORCES'`), `username`, `usernameLower`, `ownershipStatus` (`'UNVERIFIED' | 'PENDING' | 'VERIFIED' | 'MANUAL_REVIEW' | 'REVOKED'`), `ownershipVerifiedAt`, `lastSyncedAt`, `lastSyncStatus`, `connectionStatus` (`'ACTIVE' | 'DISCONNECTED' | 'SUSPENDED'`). Enforces a partial unique index `{ platform: 1, usernameLower: 1 }` for active verified connections.
 - **`CodingAccountVerificationChallenge` (`CodingAccountVerificationChallenge.js`)**: Short-lived ownership verification challenges storing `userId`, `connectionId`, `platform`, `usernameLower`, `tokenHash` (SHA-256), `tokenHint`, `expiresAt`, `consumedAt`, `status`.
 - **`ProblemVerificationEvidence` (`ProblemVerificationEvidence.js`)**: Platform-level accepted-submission proof (`userId`, `problemId`, `platform`, `platformUsername`, `connectionId`, `externalProblemSlug`, `externalSubmissionId`, `externalSolvedAt`, `verifiedAt`, `eligibilityStatus`). Unique on `{ userId, problemId, platform, connectionId }`.
 - **`UserProblemProgress` (`UserProblemProgress.js`)**: Canonical completion record unique on `{ userId, problemId }` separating `personalCompletionStatus` (`'NOT_SOLVED' | 'SELF_REPORTED' | 'VERIFIED'`) from `verificationStatus`, `verifiedPlatforms`, `verifiedAt`, `unverifiedAt`, `resetSubmissionIds`, and `leaderboardEligible`.
 - **`PlatformSyncLog` (`PlatformSyncLog.js`)**: Telemetry log per sync (`userId`, `connectionId`, `platform`, `syncStatus`, `fetchedCount`, `matchedCount`, `newlyVerifiedCount`, `alreadyVerifiedCount`, `errorCode`, `errorMessage`, `startedAt`, `completedAt`).
+- **`PendingR2Deletion` (`PendingR2Deletion.js`)**: Retry queue tracking failed Cloudflare R2 deletions (`key`, `bucket`, `userId`, `reason`, `attempts`, `nextRetryAt`, `lastError`) processed by the server retry worker.
+- **`RateLimitBucket` (`RateLimitBucket.js`)**: Shared MongoDB TTL-indexed sliding/window counter (`key`, `count`, `expiresAt`) supporting multi-instance rate limiting (e.g., 5/hr & 20/day profile picture limits).
 

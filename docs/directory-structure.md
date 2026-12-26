@@ -27,8 +27,8 @@ DSA Sheet/
 │   ├── public/                 # Static web assets (favicons, icons)
 │   │   └── visualizers/        # Standalone HTML animation assets & local fallbacks
 │   ├── src/                    # Frontend source code
-│   │   ├── components/         # Reusable UI components (Navbar, Modal, VisualizerFrame, CodingProfilesCard)
-│   │   ├── contexts/           # React context providers (AuthContext.tsx)
+│   │   ├── components/         # Reusable UI components (Header, UserAvatar, ProfilePictureCropModal, UserSolvedProblemsModal, VisualizerFrame, CodingProfilesCard)
+│   │   ├── contexts/           # React context providers (ThemeContext.tsx, ToastContext.tsx)
 │   │   ├── data/               # Static initial configurations and defaults
 │   │   ├── pages/              # Top-level route pages (Topics, POTD, Profile)
 │   │   │   ├── admin/          # Admin Control Center tabs and primitives
@@ -64,6 +64,7 @@ DSA Sheet/
 │   ├── database-schema.md      # Mongoose models, indexes, and relationships
 │   ├── directory-structure.md  # Detailed tree structure and file locations (this doc)
 │   ├── integrations.md         # Cloudflare R2, Resend, and Google OAuth setup
+│   ├── profile-picture-r2-setup.md # Step-by-step R2 custom domain & avatar CDN setup guide
 │   └── modules.md              # Client and server modular component breakdown
 │
 ├── server/                     # Backend API Server (Node.js, Express 5, CommonJS)
@@ -73,7 +74,7 @@ DSA Sheet/
 │   ├── models/                 # Mongoose models (User, Problem, Topic, Visualizer, CodingPlatformConnection, CodingAccountVerificationChallenge, ProblemVerificationEvidence, UserProblemProgress, PlatformSyncLog, etc.)
 │   ├── routes/                 # Express route definitions (admin, auth, codingProfiles, problems, etc.)
 │   ├── scripts/                # Database migrations and administrative scripts (populateExternalReferences, migrateUserProgress, migrateUsernames)
-│   ├── services/verification/  # ExternalVerificationService + LeetCodeVerificationAdapter + GFGVerificationAdapter
+│   ├── services/               # ExternalVerificationService, ProfilePictureProcessor, ProfilePictureStorage
 │   ├── tests/                  # Server unit and integration tests (`node --test`)
 │   ├── utils/                  # Server utilities (cache, audit, rate limiter, email, platformProfiles, externalProblemMapper, verificationConfig, verificationTokens)
 │   ├── AGENTS.md               # Scoped server development rules

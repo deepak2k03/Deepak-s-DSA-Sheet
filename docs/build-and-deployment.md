@@ -58,9 +58,15 @@ npm --prefix client run dev
 | `R2_ACCESS_KEY_ID` | Cloudflare R2 Access Key | `abcdef123456...` |
 | `R2_SECRET_ACCESS_KEY` | Cloudflare R2 Secret Key | `secret...` |
 | `R2_BUCKET_NAME` | Cloudflare R2 Bucket Name | `dsa-sheet-visualizers` |
-| `R2_PUBLIC_URL` | Public CDN URL for R2 bucket | `https://visualizers.domain.com` |
+| `R2_AVATARS_BUCKET_NAME` | Dedicated R2 bucket for user profile pictures (falls back to `R2_BUCKET_NAME`) | `careerquant-avatars` |
+| `R2_AVATARS_ACCESS_KEY_ID` | Dedicated R2 API Access Key ID for avatars bucket (falls back to `R2_ACCESS_KEY_ID`) | `abcdef123456...` |
+| `R2_AVATARS_SECRET_ACCESS_KEY` | Dedicated R2 API Secret Key for avatars bucket (falls back to `R2_SECRET_ACCESS_KEY`) | `secret...` |
+| `R2_PUBLIC_URL` | Custom CDN domain for public avatars (`r2.dev` blocked in prod) | `https://cdn.careerquant.in` |
+| `PROFILE_PICTURE_HOURLY_LIMIT` | Per-user hourly avatar upload/delete cap (default `5`) | `5` |
+| `PROFILE_PICTURE_DAILY_LIMIT` | Per-user daily avatar upload/delete cap (default `20`) | `20` |
 | `LEETCODE_VERIFICATION_ENABLED` | Enable live LeetCode GraphQL verification (default `false`) | `false` |
 | `GFG_VERIFICATION_ENABLED` | Enable live GFG submissions verification (default `false`) | `false` |
+| `CODEFORCES_VERIFICATION_ENABLED` | Enable live Codeforces API verification (default `false`) | `false` |
 | `SYNC_COOLDOWN_SECONDS` | Per-user cooldown between sync calls (default `60`) | `60` |
 | `EXTERNAL_API_TIMEOUT_MS` | HTTP timeout for upstream provider calls (default `8000`) | `8000` |
 | `RECENT_SUBMISSION_CACHE_TTL_MS` | Short-lived cache window for single-problem verify (default `120000`) | `120000` |

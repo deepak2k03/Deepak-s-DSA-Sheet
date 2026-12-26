@@ -253,7 +253,7 @@ router.post('/sync', auth, async (req, res) => {
 
     if (verificationRequired && !isSolved && !hasVerifiedCompletion) {
       return res.status(403).json({
-        msg: 'Verification required: solve and verify this LeetCode/GeeksforGeeks problem from your connected profile to mark it completed.',
+        msg: 'Verification required: solve and verify this LeetCode, GeeksforGeeks, or Codeforces problem from your connected profile to mark it completed.',
         errorCode: 'VERIFICATION_REQUIRED',
       });
     }
@@ -334,6 +334,7 @@ router.post('/sync', auth, async (req, res) => {
 
         recentSubmissionCache.delete(`${req.userId}:LEETCODE`);
         recentSubmissionCache.delete(`${req.userId}:GFG`);
+        recentSubmissionCache.delete(`${req.userId}:CODEFORCES`);
 
         if (hasVerifiedCompletion) {
           clearLeaderboardCache();

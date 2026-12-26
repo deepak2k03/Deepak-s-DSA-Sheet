@@ -16,16 +16,22 @@ const { writeAuditLog } = require('../../utils/audit');
 const { ProviderVerificationError } = require('./adapters/BaseVerificationAdapter');
 const { LeetCodeVerificationAdapter } = require('./adapters/LeetCodeVerificationAdapter');
 const { GFGVerificationAdapter } = require('./adapters/GFGVerificationAdapter');
+const { CodeforcesVerificationAdapter } = require('./adapters/CodeforcesVerificationAdapter');
 
 const activeSyncLocks = new Map();
 const recentSubmissionCache = new Map();
 
-const getPlatformProfileKey = (platform) => (platform === 'GFG' ? 'geeksforgeeks' : 'leetcode');
+const getPlatformProfileKey = (platform) => {
+  if (platform === 'GFG') return 'geeksforgeeks';
+  if (platform === 'CODEFORCES') return 'codeforces';
+  return 'leetcode';
+};
 
 const normalizePlatformParam = (rawPlatform) => {
   const upper = String(rawPlatform || '').trim().toUpperCase();
   if (upper === 'LEETCODE') return 'LEETCODE';
   if (upper === 'GFG' || upper === 'GEEKSFORGEEKS') return 'GFG';
+  if (upper === 'CODEFORCES' || upper === 'CF') return 'CODEFORCES';
   return null;
 };
 
@@ -192,6 +198,10 @@ class ExternalVerificationService {
         isEnabledFn: async () => (await this.configLoader()).providers.GFG,
         httpFetch: options.httpFetch,
       }),
+      CODEFORCES: new CodeforcesVerificationAdapter({
+        isEnabledFn: async () => (await this.configLoader()).providers.CODEFORCES,
+        httpFetch: options.httpFetch,
+      }),
     };
   }
 
@@ -353,7 +363,9 @@ class ExternalVerificationService {
       instructions:
         normPlatform === 'LEETCODE'
           ? `Add "${plainToken}" temporarily to your LeetCode profile "About Me" / Bio, then click Check Bio & Verify.`
-          : `Add "${plainToken}" temporarily to your GeeksforGeeks profile Bio, then click Check Bio & Verify.`,
+          : normPlatform === 'CODEFORCES'
+            ? `Add "${plainToken}" temporarily to your Codeforces First Name, Last Name, or Organization (Settings -> Social), then click Check & Verify.`
+            : `Add "${plainToken}" temporarily to your GeeksforGeeks profile Bio, then click Check Bio & Verify.`,
     };
   }
 
@@ -442,11 +454,15 @@ class ExternalVerificationService {
     }
 
     if (!checkResult.verified) {
+      const profileFieldLabel =
+        normPlatform === 'CODEFORCES'
+          ? 'Codeforces First Name, Last Name, or Organization'
+          : `public ${normPlatform} profile bio`;
       return {
         verified: false,
         ownershipStatus: connection.ownershipStatus,
         errorCode: 'TOKEN_NOT_FOUND',
-        msg: `Verification code was not found in your public ${normPlatform} profile bio. Save your bio changes and try again.`,
+        msg: `Verification code was not found in your ${profileFieldLabel}. Save your profile changes and try again.`,
       };
     }
 
@@ -668,7 +684,7 @@ class ExternalVerificationService {
         verified: false,
         errorCode: 'UNSUPPORTED_MAPPING',
         problemId: numericId,
-        msg: 'This problem does not have a verifiable LeetCode or GeeksforGeeks mapping.',
+        msg: 'This problem does not have a verifiable LeetCode, GeeksforGeeks, or Codeforces mapping.',
       };
     }
 

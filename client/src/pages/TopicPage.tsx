@@ -16,6 +16,7 @@ import {
 } from '../utils/verification';
 import { fetchPublicTopics } from '../utils/topicApi';
 import { getCanonicalTopicSlug } from '../utils/topics';
+import { resolveProblemPlatformInfo } from '../utils/platformProfiles';
 
 interface Problem {
   id: number;
@@ -519,6 +520,10 @@ const TopicPage: React.FC = () => {
                           <span className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium ${difficultyStyle[problem.difficulty]}`}>
                             {problem.difficulty}
                           </span>
+                          <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${resolveProblemPlatformInfo(problem.link, problem.externalReferences).badgeClass}`}>
+                            <Globe size={10} />
+                            {resolveProblemPlatformInfo(problem.link, problem.externalReferences).name}
+                          </span>
                           {isVerified && (
                             <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
                               <ShieldCheck size={10} /> Verified
@@ -575,12 +580,12 @@ const TopicPage: React.FC = () => {
                 <colgroup>
                   <col className="w-[5%]" />
                   <col className="w-[5%]" />
-                  <col className="w-[40%]" />
+                  <col className="w-[38%]" />
+                  <col className="w-[8%]" />
+                  <col className="w-[8%]" />
+                  <col className="w-[15%]" />
                   <col className="w-[10%]" />
-                  <col className="w-[10%]" />
-                  <col className="w-[10%]" />
-                  <col className="w-[10%]" />
-                  <col className="w-[10%]" />
+                  <col className="w-[11%]" />
                 </colgroup>
                 <thead className="bg-[var(--bg-surface-muted)] text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                   <tr>
@@ -779,11 +784,7 @@ const ProblemRow = ({
   const isVerified = completion.state === 'VERIFIED';
   const isPending = completion.state === 'PENDING';
   const isUnavailable = completion.state === 'UNAVAILABLE';
-  const platform = problem.link.includes('leetcode.com')
-    ? ['LeetCode', 'text-amber-600 bg-amber-50 dark:bg-amber-950/30 dark:text-amber-400']
-    : problem.link.includes('geeksforgeeks.org')
-      ? ['GFG', 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 dark:text-emerald-400']
-      : ['Link', 'text-blue-600 bg-blue-50 dark:bg-blue-950/30 dark:text-blue-400'];
+  const platformInfo = resolveProblemPlatformInfo(problem.link, problem.externalReferences);
 
   const handleAction = () => {
     if (requiresVerification) {
@@ -861,10 +862,10 @@ const ProblemRow = ({
           <Star size={18} className={isRevision ? 'text-yellow-500 fill-yellow-500' : ''} />
         </button>
       </td>
-      <td className="px-5 py-4 text-center">
-        <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold ${platform[1]}`}>
+      <td className="px-3 py-4 text-center">
+        <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold whitespace-nowrap ${platformInfo.badgeClass}`}>
           <Globe size={11} />
-          {platform[0]}
+          {platformInfo.name}
         </span>
       </td>
       <td className="px-5 py-4 text-center">

@@ -8,7 +8,7 @@ const codingAccountVerificationChallengeSchema = new mongoose.Schema(
       ref: 'CodingPlatformConnection',
       required: true,
     },
-    platform: { type: String, enum: ['LEETCODE', 'GFG'], required: true },
+    platform: { type: String, enum: ['LEETCODE', 'GFG', 'CODEFORCES'], required: true },
     usernameLower: { type: String, required: true, trim: true, lowercase: true },
     tokenHash: { type: String, required: true },
     tokenHint: { type: String, default: '' },

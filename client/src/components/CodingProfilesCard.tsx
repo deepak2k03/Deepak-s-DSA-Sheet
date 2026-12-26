@@ -45,6 +45,7 @@ interface CodingProfilesCardProps {
 const VERIFIABLE_KEY_MAP: Partial<Record<PlatformKey, VerificationPlatform>> = {
   leetcode: 'LEETCODE',
   geeksforgeeks: 'GFG',
+  codeforces: 'CODEFORCES',
 };
 
 const PlatformFallbackSvg: React.FC<{ platform: PlatformKey }> = ({ platform }) => {
@@ -509,7 +510,7 @@ export const CodingProfilesCard: React.FC<CodingProfilesCardProps> = ({
             </span>
           </h2>
           <p className="text-xs text-[var(--text-muted)] mt-0.5">
-            Verify ownership of LeetCode and GeeksforGeeks here. Each LeetCode/GFG problem is verified individually from its topic page (submissions must be accepted within the last {overview?.submissionMaxAgeHours ?? 24} hours).
+            Verify ownership of LeetCode, GeeksforGeeks, and Codeforces here. Each verifiable problem is checked individually from its topic page (submissions must be accepted within the last {overview?.submissionMaxAgeHours ?? 24} hours).
           </p>
         </div>
 
@@ -683,7 +684,7 @@ export const CodingProfilesCard: React.FC<CodingProfilesCardProps> = ({
                     {!providerEnabled && ownershipStatus !== 'VERIFIED' && (
                       <span className="inline-flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400">
                         <AlertCircle size={12} />
-                        Automated bio check disabled (admin review fallback)
+                        Automated ownership check disabled (admin review fallback)
                       </span>
                     )}
                   </div>
@@ -701,7 +702,11 @@ export const CodingProfilesCard: React.FC<CodingProfilesCardProps> = ({
                         <ShieldCheck size={12} />
                       )}
                       <span>
-                        {ownershipStatus === 'MANUAL_REVIEW' ? 'Re-try Bio Check' : 'Verify Ownership'}
+                        {ownershipStatus === 'MANUAL_REVIEW'
+                          ? verifiablePlatform === 'CODEFORCES'
+                            ? 'Re-try Profile Check'
+                            : 'Re-try Bio Check'
+                          : 'Verify Ownership'}
                       </span>
                     </button>
                   )}
@@ -737,7 +742,11 @@ export const CodingProfilesCard: React.FC<CodingProfilesCardProps> = ({
                       disabled={verifyingPlatform === verifiablePlatform}
                       className="button-primary !px-3 !py-1 text-xs"
                     >
-                      {verifyingPlatform === verifiablePlatform ? 'Checking...' : 'Check Bio & Verify'}
+                      {verifyingPlatform === verifiablePlatform
+                        ? 'Checking...'
+                        : verifiablePlatform === 'CODEFORCES'
+                          ? 'Check & Verify'
+                          : 'Check Bio & Verify'}
                     </button>
                   </div>
                 </div>

@@ -40,6 +40,7 @@ const planUserProgressMigration = (users) => {
     for (const [key, platform] of [
       ['leetcode', 'LEETCODE'],
       ['geeksforgeeks', 'GFG'],
+      ['codeforces', 'CODEFORCES'],
     ]) {
       const handle = typeof profiles[key] === 'string' ? profiles[key].trim() : '';
       if (!handle) continue;

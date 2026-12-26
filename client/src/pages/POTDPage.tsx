@@ -15,6 +15,7 @@ import {
 import AnimatedBackground from "../components/AnimatedBackground";
 import Footer from "../components/Footer";
 import { apiUrl } from "../config";
+import { resolveProblemPlatformInfo } from "../utils/platformProfiles";
 
 interface Problem {
   id: number;
@@ -234,7 +235,7 @@ const POTDPage: React.FC = () => {
                     rel="noreferrer"
                     className="button-primary group !px-6 !py-3 text-sm font-bold"
                   >
-                    <span>Solve on platform</span>
+                    <span>Solve on {resolveProblemPlatformInfo(problem.link).name}</span>
                     <ExternalLink size={15} className="transition-transform group-hover:translate-x-0.5" />
                   </a>
 

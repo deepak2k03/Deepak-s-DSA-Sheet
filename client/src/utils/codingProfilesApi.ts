@@ -1,7 +1,7 @@
 import { apiUrl } from '../config';
 import { getStoredToken } from './auth';
 
-export type VerificationPlatform = 'LEETCODE' | 'GFG';
+export type VerificationPlatform = 'LEETCODE' | 'GFG' | 'CODEFORCES';
 
 export type OwnershipStatus =
   | 'UNVERIFIED'

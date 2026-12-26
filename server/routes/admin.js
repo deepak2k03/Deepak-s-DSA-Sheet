@@ -2164,6 +2164,7 @@ router.post('/verification/providers', async (req, res) => {
       providers: {
         LEETCODE: Boolean(updated.LEETCODE),
         GFG: Boolean(updated.GFG),
+        CODEFORCES: Boolean(updated.CODEFORCES),
       },
       syncCooldownSeconds: updated.syncCooldownSeconds,
     });

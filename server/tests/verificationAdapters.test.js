@@ -9,6 +9,9 @@ const {
   GFGVerificationAdapter,
   parseGfgTimestamp,
 } = require('../services/verification/adapters/GFGVerificationAdapter');
+const {
+  CodeforcesVerificationAdapter,
+} = require('../services/verification/adapters/CodeforcesVerificationAdapter');
 
 describe('verification tokens and platform adapters (mocked fixtures)', () => {
   it('generates CSPRNG CQ-VERIFY tokens and verifies SHA-256 hash in bio text', () => {
@@ -164,6 +167,96 @@ describe('verification tokens and platform adapters (mocked fixtures)', () => {
     await assert.rejects(
       () => countOnlyAdapter.fetchSolvedSubmissions('alice_gfg'),
       (err) => err.errorCode === 'PROVIDER_UNAVAILABLE'
+    );
+  });
+
+  it('Codeforces adapter verifies ownership token and normalizes OK submissions retaining newest solve', async () => {
+    const { plainToken, tokenHash } = generateVerificationChallengeToken();
+    const nowSec = Math.floor(Date.now() / 1000);
+    const cfAdapter = new CodeforcesVerificationAdapter({
+      isEnabledFn: async () => true,
+      httpFetch: async (url) => {
+        if (url.includes('/user.info')) {
+          return {
+            ok: true,
+            status: 200,
+            text: JSON.stringify({
+              status: 'OK',
+              result: [
+                {
+                  handle: 'tourist_cf',
+                  firstName: 'Alice',
+                  lastName: plainToken,
+                  organization: 'CareerQuant',
+                },
+              ],
+            }),
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          text: JSON.stringify({
+            status: 'OK',
+            result: [
+              {
+                id: 5002,
+                creationTimeSeconds: nowSec - 10,
+                verdict: 'OK',
+                problem: { contestId: 4, index: 'A', name: 'Watermelon' },
+              },
+              {
+                id: 5001,
+                creationTimeSeconds: nowSec - 100000,
+                verdict: 'OK',
+                problem: { contestId: 4, index: 'A', name: 'Watermelon' },
+              },
+              {
+                id: 5000,
+                creationTimeSeconds: nowSec - 5,
+                verdict: 'WRONG_ANSWER',
+                problem: { contestId: 1900, index: 'B1', name: 'Skipped WA' },
+              },
+            ],
+          }),
+        };
+      },
+    });
+
+    const ownership = await cfAdapter.verifyOwnership('tourist_cf', tokenHash);
+    assert.equal(ownership.verified, true);
+
+    const subs = await cfAdapter.fetchSolvedSubmissions('tourist_cf');
+    assert.equal(subs.platform, 'CODEFORCES');
+    assert.equal(subs.records.length, 1);
+    assert.equal(subs.records[0].problemSlug, '4-a');
+    assert.equal(subs.records[0].externalSubmissionId, '5002');
+    assert.equal(subs.records[0].solvedAt.getTime(), (nowSec - 10) * 1000);
+
+    const notFoundAdapter = new CodeforcesVerificationAdapter({
+      isEnabledFn: async () => true,
+      httpFetch: async () => ({
+        ok: false,
+        status: 400,
+        text: JSON.stringify({ status: 'FAILED', comment: 'handles: User with handle ghost not found' }),
+      }),
+    });
+    await assert.rejects(
+      () => notFoundAdapter.getPublicProfile('ghost'),
+      (err) => err.errorCode === 'USER_NOT_FOUND'
+    );
+
+    const rateLimitAdapter = new CodeforcesVerificationAdapter({
+      isEnabledFn: async () => true,
+      httpFetch: async () => ({
+        ok: false,
+        status: 503,
+        text: JSON.stringify({ status: 'FAILED', comment: 'Call limit exceeded' }),
+      }),
+    });
+    await assert.rejects(
+      () => rateLimitAdapter.fetchSolvedSubmissions('tourist_cf'),
+      (err) => err.errorCode === 'RATE_LIMITED'
     );
   });
 });

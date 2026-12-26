@@ -5,14 +5,21 @@ export interface UserProblemProgressItem {
   personalCompletionStatus: 'NOT_SOLVED' | 'SELF_REPORTED' | 'VERIFIED';
   verificationStatus: 'UNVERIFIED' | 'VERIFIED' | 'PENDING' | 'FAILED' | 'RATE_LIMITED' | 'REVOKED';
   leaderboardEligible: boolean;
-  verifiedPlatforms: Array<'LEETCODE' | 'GFG'>;
+  verifiedPlatforms: Array<'LEETCODE' | 'GFG' | 'CODEFORCES'>;
   verifiedAt?: string | null;
+}
+
+export interface ProfilePictureInfo {
+  url: string | null;
+  updatedAt?: string | null;
 }
 
 export interface StoredUser {
   id?: string;
   username: string;
   displayName?: string;
+  avatarUrl?: string | null;
+  profilePicture?: ProfilePictureInfo | null;
   platformProfiles?: PlatformProfiles;
   email: string;
   solvedProblems?: string[];

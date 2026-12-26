@@ -6,22 +6,66 @@ const {
   HeadBucketCommand,
 } = require('@aws-sdk/client-s3');
 
+const getAvatarsBucketName = () =>
+  String(process.env.R2_AVATARS_BUCKET_NAME || process.env.R2_BUCKET_NAME || '').trim();
+
+const getAvatarR2Credentials = () => {
+  const dedicatedKeyId = String(process.env.R2_AVATARS_ACCESS_KEY_ID || '').trim();
+  const dedicatedSecret = String(process.env.R2_AVATARS_SECRET_ACCESS_KEY || '').trim();
+  if (dedicatedKeyId && dedicatedSecret) {
+    return {
+      accessKeyId: dedicatedKeyId,
+      secretAccessKey: dedicatedSecret,
+      dedicated: true,
+    };
+  }
+  return {
+    accessKeyId: String(process.env.R2_ACCESS_KEY_ID || '').trim(),
+    secretAccessKey: String(process.env.R2_SECRET_ACCESS_KEY || '').trim(),
+    dedicated: false,
+  };
+};
+
+const getR2PublicBaseUrl = () =>
+  String(process.env.R2_PUBLIC_URL || process.env.R2_PUBLIC_BASE_URL || '')
+    .trim()
+    .replace(/\/+$/, '');
+
 /**
  * Checks if all required Cloudflare R2 environment variables are configured.
  */
 const isR2Configured = () => {
-  const { R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME } = process.env;
+  const accountId = String(process.env.R2_ACCOUNT_ID || '').trim();
+  const accessKeyId = String(process.env.R2_ACCESS_KEY_ID || '').trim();
+  const secretAccessKey = String(process.env.R2_SECRET_ACCESS_KEY || '').trim();
+  const bucket = String(process.env.R2_BUCKET_NAME || process.env.R2_AVATARS_BUCKET_NAME || '').trim();
   return Boolean(
-    R2_ACCOUNT_ID &&
-    R2_ACCESS_KEY_ID &&
-    R2_SECRET_ACCESS_KEY &&
-    R2_BUCKET_NAME &&
-    !R2_ACCOUNT_ID.includes('your_') &&
-    !R2_ACCESS_KEY_ID.includes('your_')
+    accountId &&
+    accessKeyId &&
+    secretAccessKey &&
+    bucket &&
+    !accountId.includes('your_') &&
+    !accessKeyId.includes('your_')
+  );
+};
+
+const isR2AvatarsConfigured = () => {
+  const accountId = String(process.env.R2_ACCOUNT_ID || '').trim();
+  const creds = getAvatarR2Credentials();
+  const bucket = getAvatarsBucketName();
+  return Boolean(
+    accountId &&
+    creds.accessKeyId &&
+    creds.secretAccessKey &&
+    bucket &&
+    !accountId.includes('your_') &&
+    !creds.accessKeyId.includes('your_')
   );
 };
 
 let cachedR2Client = null;
+let cachedAvatarsR2Client = null;
+let cachedAvatarsKeySignature = '';
 
 /**
  * Returns an initialized AWS S3Client configured for Cloudflare R2.
@@ -33,40 +77,81 @@ const getR2Client = () => {
     return null;
   }
 
-  const endpoint = `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`;
+  const endpoint = `https://${String(process.env.R2_ACCOUNT_ID || '').trim()}.r2.cloudflarestorage.com`;
 
   cachedR2Client = new S3Client({
     region: 'auto',
     endpoint,
     credentials: {
-      accessKeyId: process.env.R2_ACCESS_KEY_ID,
-      secretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
+      accessKeyId: String(process.env.R2_ACCESS_KEY_ID || '').trim(),
+      secretAccessKey: String(process.env.R2_SECRET_ACCESS_KEY || '').trim(),
     },
   });
 
   return cachedR2Client;
 };
 
+const getAvatarsR2Client = () => {
+  if (!isR2AvatarsConfigured()) {
+    return null;
+  }
+
+  const accountId = String(process.env.R2_ACCOUNT_ID || '').trim();
+  const creds = getAvatarR2Credentials();
+  const sig = `${accountId}:${creds.accessKeyId}`;
+
+  if (cachedAvatarsR2Client && cachedAvatarsKeySignature === sig) {
+    return cachedAvatarsR2Client;
+  }
+
+  cachedAvatarsKeySignature = sig;
+  cachedAvatarsR2Client = new S3Client({
+    region: 'auto',
+    endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
+    credentials: {
+      accessKeyId: creds.accessKeyId,
+      secretAccessKey: creds.secretAccessKey,
+    },
+  });
+
+  return cachedAvatarsR2Client;
+};
+
 /**
- * Uploads an HTML file or buffer directly to Cloudflare R2.
+ * Uploads an object or buffer directly to Cloudflare R2.
  * @param {Object} params
- * @param {string} params.key - R2 object key (e.g. visualizers/binary-search.html)
+ * @param {string} params.key - R2 object key
  * @param {Buffer|string} params.body - File buffer or string content
  * @param {string} [params.contentType='text/html; charset=utf-8']
+ * @param {string} [params.cacheControl]
+ * @param {string} [params.bucket]
+ * @param {boolean} [params.useAvatarCredentials]
  */
-const uploadToR2 = async ({ key, body, contentType = 'text/html; charset=utf-8' }) => {
-  const client = getR2Client();
+const uploadToR2 = async ({
+  key,
+  body,
+  contentType = 'text/html; charset=utf-8',
+  cacheControl,
+  bucket,
+  useAvatarCredentials = false,
+}) => {
+  const client = useAvatarCredentials ? getAvatarsR2Client() : getR2Client();
   if (!client) {
     throw new Error('Cloudflare R2 is not configured. Missing R2 environment variables.');
   }
 
-  const command = new PutObjectCommand({
-    Bucket: process.env.R2_BUCKET_NAME,
+  const targetBucket = String(bucket || process.env.R2_BUCKET_NAME || '').trim();
+  const putParams = {
+    Bucket: targetBucket,
     Key: key,
     Body: body,
     ContentType: contentType,
-  });
+  };
+  if (cacheControl) {
+    putParams.CacheControl = cacheControl;
+  }
 
+  const command = new PutObjectCommand(putParams);
   return await client.send(command);
 };
 
@@ -99,15 +184,16 @@ const getObjectFromR2 = async ({ key }) => {
  * Deletes an object from Cloudflare R2.
  * @param {Object} params
  * @param {string} params.key - R2 object key
+ * @param {string} [params.bucket]
  */
-const deleteFromR2 = async ({ key }) => {
-  const client = getR2Client();
+const deleteFromR2 = async ({ key, bucket, useAvatarCredentials = false }) => {
+  const client = useAvatarCredentials ? getAvatarsR2Client() : getR2Client();
   if (!client) {
     return;
   }
 
   const command = new DeleteObjectCommand({
-    Bucket: process.env.R2_BUCKET_NAME,
+    Bucket: String(bucket || process.env.R2_BUCKET_NAME || '').trim(),
     Key: key,
   });
 
@@ -163,7 +249,7 @@ const checkR2Health = async () => {
       configured: true,
       bucket: process.env.R2_BUCKET_NAME,
       accountId: process.env.R2_ACCOUNT_ID,
-      publicBaseUrl: process.env.R2_PUBLIC_BASE_URL || null,
+      publicBaseUrl: getR2PublicBaseUrl() || null,
       status: 'connected',
     };
   } catch (error) {
@@ -178,7 +264,12 @@ const checkR2Health = async () => {
 
 module.exports = {
   isR2Configured,
+  isR2AvatarsConfigured,
+  getAvatarsBucketName,
+  getAvatarR2Credentials,
+  getR2PublicBaseUrl,
   getR2Client,
+  getAvatarsR2Client,
   uploadToR2,
   getObjectFromR2,
   getTextFromR2,

@@ -4,6 +4,12 @@ const userSchema = new mongoose.Schema({
   username: { type: String, required: true, trim: true },
   usernameLower: { type: String, trim: true, lowercase: true, unique: true, sparse: true },
   displayName: { type: String, trim: true, default: '' },
+  avatarUrl: { type: String, trim: true, default: null },
+  profilePicture: {
+    url: { type: String, default: null },
+    key: { type: String, default: null },
+    updatedAt: { type: Date, default: null },
+  },
   platformProfiles: {
     leetcode: { type: String, trim: true, default: '' },
     codestudio: { type: String, trim: true, default: '' },
@@ -51,5 +57,17 @@ const userSchema = new mongoose.Schema({
   tokenVersion: { type: Number, default: 0 },
   tokensInvalidBefore: { type: Date, default: null },
 }, { timestamps: true });
+
+userSchema.pre('findOneAndDelete', async function () {
+  try {
+    const doc = await this.model.findOne(this.getFilter()).select('_id profilePicture').lean();
+    if (doc && doc.profilePicture && doc.profilePicture.key) {
+      const { purgeUserProfilePictureOnDelete } = require('../services/profilePictureStorage');
+      await purgeUserProfilePictureOnDelete(doc);
+    }
+  } catch (err) {
+    console.error('[User] Pre-delete profile picture cleanup error:', err.message);
+  }
+});
 
 module.exports = mongoose.model('User', userSchema);

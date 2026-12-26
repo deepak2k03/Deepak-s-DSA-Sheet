@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import ThemeToggle from './ThemeToggle';
+import { UserAvatar } from './UserAvatar';
 import { clsx } from 'clsx';
 import {
   AUTH_STATE_EVENT,
@@ -196,15 +197,7 @@ const Header: React.FC = () => {
                       : 'transparent',
                   }}
                 >
-                  <div
-                    className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs uppercase"
-                    style={{
-                      backgroundColor: 'var(--accent-surface)',
-                      color: 'var(--accent-text)',
-                    }}
-                  >
-                    {user?.username ? user.username.charAt(0) : 'U'}
-                  </div>
+                  <UserAvatar user={user} size={32} lazy={false} />
                   <ChevronDown
                     size={14}
                     className={`transition-transform duration-200 ${isMenuOpen ? 'rotate-180' : ''}`}
@@ -224,31 +217,34 @@ const Header: React.FC = () => {
                     }}
                   >
                     <div
-                      className="px-4 py-3.5"
+                      className="px-4 py-3.5 flex items-center gap-2.5"
                       style={{
                         borderBottom: '1px solid var(--border-subtle)',
                         backgroundColor: 'var(--bg-surface-muted)',
                       }}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-sm font-bold truncate" style={{ color: 'var(--text-primary)' }}>
-                          @{user?.username || 'User'}
+                      <UserAvatar user={user} size={36} lazy={false} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-sm font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+                            @{user?.username || 'User'}
+                          </p>
+                          {user?.role === 'admin' && (
+                            <span
+                              className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide"
+                              style={{
+                                backgroundColor: 'var(--accent-surface)',
+                                color: 'var(--accent-text)',
+                              }}
+                            >
+                              Admin
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                          {user?.email || 'No email'}
                         </p>
-                        {user?.role === 'admin' && (
-                          <span
-                            className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide"
-                            style={{
-                              backgroundColor: 'var(--accent-surface)',
-                              color: 'var(--accent-text)',
-                            }}
-                          >
-                            Admin
-                          </span>
-                        )}
                       </div>
-                      <p className="text-xs truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                        {user?.email || 'No email'}
-                      </p>
                     </div>
                     <div className="p-1.5 space-y-0.5">
                       <Link
@@ -388,7 +384,7 @@ const Header: React.FC = () => {
                     onClick={() => setIsMobileMenuOpen(false)}
                     className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition-colors"
                   >
-                    <UserIcon size={18} className="text-[var(--text-muted)]" />
+                    <UserAvatar user={user} size={22} lazy={false} />
                     <span>My Profile (@{user?.username})</span>
                   </Link>
                   {user?.role === 'admin' && (

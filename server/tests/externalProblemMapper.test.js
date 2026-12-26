@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const {
   normalizeLeetCodeProblemUrl,
   normalizeGfgProblemUrl,
+  normalizeCodeforcesProblemUrl,
   extractExternalReferencesFromUrl,
   sanitizeExternalReferences,
 } = require('../utils/externalProblemMapper');
@@ -34,18 +35,40 @@ describe('externalProblemMapper & migration planners', () => {
     assert.equal(normalizeGfgProblemUrl('https://www.geeksforgeeks.org/kadanes-algorithm/'), null);
   });
 
+  it('normalizes Codeforces problemset, contest, and gym URLs while rejecting non-problem pages', () => {
+    const ps = normalizeCodeforcesProblemUrl('https://codeforces.com/problemset/problem/4/A?locale=en');
+    assert.equal(ps.platform, 'CODEFORCES');
+    assert.equal(ps.slug, '4-a');
+    assert.equal(ps.externalProblemId, '4A');
+
+    const ct = normalizeCodeforcesProblemUrl('https://codeforces.com/contest/1900/problem/B1/');
+    assert.equal(ct.slug, '1900-b1');
+    assert.equal(ct.externalProblemId, '1900B1');
+
+    const gym = normalizeCodeforcesProblemUrl('https://codeforces.com/gym/102951/problem/A');
+    assert.equal(gym.slug, '102951-a');
+
+    assert.equal(normalizeCodeforcesProblemUrl('https://codeforces.com/contest/1900/standings'), null);
+    assert.equal(normalizeCodeforcesProblemUrl('https://codeforces.com/profile/tourist'), null);
+  });
+
   it('deduplicates and sanitizes explicit externalReferences arrays cleanly', () => {
     const sanitized = sanitizeExternalReferences([
       { platform: 'leetcode', slug: 'Two-Sum' },
       { platform: 'LEETCODE', slug: 'two-sum' },
       { platform: 'GFG', sourceUrl: 'https://www.geeksforgeeks.org/problems/key-pair5616/1' },
-      { platform: 'CODEFORCES', slug: 'ignored' },
+      { platform: 'CODEFORCES', slug: '4/A' },
+      { platform: 'CODEFORCES', slug: '1900b1' },
+      { platform: 'ATCODER', slug: 'ignored' },
     ]);
 
-    assert.equal(sanitized.length, 2);
+    assert.equal(sanitized.length, 4);
     assert.equal(sanitized[0].slug, 'two-sum');
     assert.equal(sanitized[1].platform, 'GFG');
     assert.equal(sanitized[1].slug, 'key-pair5616');
+    assert.equal(sanitized[2].platform, 'CODEFORCES');
+    assert.equal(sanitized[2].slug, '4-a');
+    assert.equal(sanitized[3].slug, '1900-b1');
   });
 
   it('plans external reference migrations and preserves unmapped problems safely', () => {

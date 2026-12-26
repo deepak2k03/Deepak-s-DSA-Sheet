@@ -24,7 +24,7 @@ const problemSchema = new mongoose.Schema({
     }]
   }],
   externalReferences: [{
-    platform: { type: String, enum: ['LEETCODE', 'GFG'], required: true },
+    platform: { type: String, enum: ['LEETCODE', 'GFG', 'CODEFORCES'], required: true },
     slug: { type: String, required: true, trim: true, lowercase: true },
     externalProblemId: { type: String, trim: true, default: '' },
     sourceUrl: { type: String, trim: true, default: '' },

@@ -10,9 +10,32 @@ export interface ProblemProgressSummary {
   personalCompletionStatus: 'NOT_SOLVED' | 'SELF_REPORTED' | 'VERIFIED';
   verificationStatus: 'UNVERIFIED' | 'VERIFIED' | 'PENDING' | 'FAILED' | 'RATE_LIMITED' | 'REVOKED';
   leaderboardEligible: boolean;
-  verifiedPlatforms: Array<'LEETCODE' | 'GFG'>;
+  verifiedPlatforms: Array<'LEETCODE' | 'GFG' | 'CODEFORCES'>;
   verifiedAt?: string | null;
 }
+
+const isCodeforcesProblemUrl = (parsed: URL): boolean => {
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+  if (host !== 'codeforces.com' && !host.endsWith('.codeforces.com')) {
+    return false;
+  }
+  const segments = parsed.pathname.split('/').filter(Boolean);
+  if (
+    segments.length >= 4 &&
+    segments[0].toLowerCase() === 'problemset' &&
+    segments[1].toLowerCase() === 'problem'
+  ) {
+    return /^\d+$/.test(segments[2]) && /^[a-z0-9]+$/i.test(segments[3]);
+  }
+  if (
+    segments.length >= 4 &&
+    (segments[0].toLowerCase() === 'contest' || segments[0].toLowerCase() === 'gym') &&
+    segments[2].toLowerCase() === 'problem'
+  ) {
+    return /^\d+$/.test(segments[1]) && /^[a-z0-9]+$/i.test(segments[3]);
+  }
+  return false;
+};
 
 export const requiresExternalVerificationForProblem = (problem: {
   link?: string;
@@ -23,7 +46,7 @@ export const requiresExternalVerificationForProblem = (problem: {
     const hasExplicit = problem.externalReferences.some(
       (ref) =>
         ref &&
-        (ref.platform === 'LEETCODE' || ref.platform === 'GFG') &&
+        (ref.platform === 'LEETCODE' || ref.platform === 'GFG' || ref.platform === 'CODEFORCES') &&
         Boolean(ref.slug) &&
         ref.verifiedMapping !== false
     );
@@ -43,10 +66,19 @@ export const requiresExternalVerificationForProblem = (problem: {
     if ((host === 'geeksforgeeks.org' || host === 'practice.geeksforgeeks.org') && isProblemsPath) {
       return true;
     }
+    if (isCodeforcesProblemUrl(parsed)) {
+      return true;
+    }
   } catch {
     return false;
   }
   return false;
+};
+
+const formatPlatformDisplayName = (platform: string): string => {
+  if (platform === 'GFG') return 'GeeksforGeeks';
+  if (platform === 'CODEFORCES') return 'Codeforces';
+  return 'LeetCode';
 };
 
 export const resolveProblemCompletionState = (
@@ -59,7 +91,7 @@ export const resolveProblemCompletionState = (
 ): {
   state: CompletionDisplayState;
   tooltip: string;
-  verifiedPlatforms: Array<'LEETCODE' | 'GFG'>;
+  verifiedPlatforms: Array<'LEETCODE' | 'GFG' | 'CODEFORCES'>;
   verifiedAt?: string | null;
 } => {
   if (pendingProblemIds.has(problemId)) {
@@ -74,7 +106,7 @@ export const resolveProblemCompletionState = (
   if (progress && progress.leaderboardEligible && progress.verificationStatus === 'VERIFIED') {
     const platformsLabel =
       progress.verifiedPlatforms && progress.verifiedPlatforms.length > 0
-        ? progress.verifiedPlatforms.map((p) => (p === 'GFG' ? 'GeeksforGeeks' : 'LeetCode')).join(' & ')
+        ? progress.verifiedPlatforms.map(formatPlatformDisplayName).join(' & ')
         : 'External platform';
     const dateLabel = progress.verifiedAt
       ? ` on ${new Date(progress.verifiedAt).toLocaleDateString()}`
@@ -110,7 +142,7 @@ export const resolveProblemCompletionState = (
   return {
     state: 'NOT_SOLVED',
     tooltip: requiresVerification
-      ? 'Verification required: solve within the last 24h on LeetCode/GFG and click to verify.'
+      ? 'Verification required: solve within the last 24h on LeetCode/GFG/Codeforces and click to verify.'
       : 'Mark as completed',
     verifiedPlatforms: [],
   };
@@ -119,9 +151,9 @@ export const resolveProblemCompletionState = (
 export const formatSyncErrorMessage = (errorCode?: string, fallback?: string): string => {
   switch (errorCode) {
     case 'ACCOUNT_NOT_CONNECTED':
-      return 'Account not connected. Link your LeetCode or GeeksforGeeks handle in your profile.';
+      return 'Account not connected. Link your LeetCode, GeeksforGeeks, or Codeforces handle in your profile.';
     case 'OWNERSHIP_NOT_VERIFIED':
-      return 'Account ownership not verified. Complete the bio verification challenge first.';
+      return 'Account ownership not verified. Complete the profile verification challenge first.';
     case 'SUBMISSION_TOO_OLD':
     case 'NO_MATCHING_SUBMISSION':
       return 'This problem was not solved within the last 24 hours. Please submit an accepted solution and verify again.';
@@ -130,7 +162,7 @@ export const formatSyncErrorMessage = (errorCode?: string, fallback?: string): s
     case 'PROVIDER_UNAVAILABLE':
       return fallback || 'Verification provider is temporarily unavailable or disabled.';
     case 'UNSUPPORTED_MAPPING':
-      return 'This problem does not have a supported LeetCode or GeeksforGeeks mapping yet.';
+      return 'This problem does not have a supported LeetCode, GeeksforGeeks, or Codeforces mapping yet.';
     case 'NETWORK_FAILURE':
       return 'Network failure while contacting the verification service.';
     default:

@@ -130,7 +130,7 @@ sequenceDiagram
     participant UI as CodingProfilesCard / TopicPage
     participant API as Express API
     participant Svc as ExternalVerificationService
-    participant Adapter as LeetCode / GFG Adapter
+    participant Adapter as LeetCode / GFG / Codeforces Adapter
     participant DB as MongoDB Atlas
 
     User->>UI: Links handle & requests bio challenge

@@ -8,7 +8,7 @@ import {
   Search,
   ChevronRight,
   ChevronLeft,
-  Target,
+  Layers,
   BarChart2,
   ArrowUpDown,
   Loader2,
@@ -19,12 +19,15 @@ import {
 import AnimatedBackground from '../components/AnimatedBackground';
 import Footer from '../components/Footer';
 import { apiUrl } from '../config';
-import { getStoredToken, getStoredUser } from '../utils/auth';
+import { getStoredToken, getStoredUser, type ProfilePictureInfo } from '../utils/auth';
 import UserSolvedProblemsModal from '../components/UserSolvedProblemsModal';
+import { UserAvatar } from '../components/UserAvatar';
 
 interface LeaderboardUser {
   rank: number;
   username: string;
+  avatarUrl?: string | null;
+  profilePicture?: ProfilePictureInfo | null;
   totalSolved: number;
   solvedThisWeek: number;
   solvedThisMonth: number;
@@ -126,6 +129,8 @@ function normalizeLeaderboardResponse(
       ? raw.users.map((u: any, idx: number) => ({
           rank: typeof u.rank === 'number' ? u.rank : idx + 1,
           username: u.username || 'Anonymous',
+          avatarUrl: u.avatarUrl || null,
+          profilePicture: u.profilePicture || null,
           totalSolved: typeof u.totalSolved === 'number' ? u.totalSolved : (u.solvedCount || 0),
           solvedThisWeek: typeof u.solvedThisWeek === 'number' ? u.solvedThisWeek : 0,
           solvedThisMonth: typeof u.solvedThisMonth === 'number' ? u.solvedThisMonth : 0,
@@ -143,6 +148,8 @@ function normalizeLeaderboardResponse(
       ? raw.podium.map((u: any, idx: number) => ({
           rank: typeof u.rank === 'number' ? u.rank : idx + 1,
           username: u.username || 'Anonymous',
+          avatarUrl: u.avatarUrl || null,
+          profilePicture: u.profilePicture || null,
           totalSolved: typeof u.totalSolved === 'number' ? u.totalSolved : (u.solvedCount || 0),
           solvedThisWeek: typeof u.solvedThisWeek === 'number' ? u.solvedThisWeek : 0,
           solvedThisMonth: typeof u.solvedThisMonth === 'number' ? u.solvedThisMonth : 0,
@@ -197,6 +204,8 @@ function normalizeLeaderboardResponse(
       return {
         rank: typeof u.rank === 'number' ? u.rank : idx + 1,
         username: u.username || 'Anonymous',
+        avatarUrl: u.avatarUrl || null,
+        profilePicture: u.profilePicture || null,
         totalSolved: solved,
         solvedThisWeek: typeof u.solvedThisWeek === 'number' ? u.solvedThisWeek : 0,
         solvedThisMonth: typeof u.solvedThisMonth === 'number' ? u.solvedThisMonth : 0,
@@ -267,37 +276,69 @@ function formatRelativeTime(dateStr: string | null): string {
 }
 
 
-// Medal component for Podium cards
+// Medal component for Podium cards (circular ribbon medal)
 const PodiumMedal: React.FC<{ rank: number }> = ({ rank }) => {
-  if (rank === 1) {
-    return (
-      <div className="relative flex flex-col items-center select-none shrink-0">
-        <div className="relative flex items-center justify-center w-9 h-9 rounded-full bg-gradient-to-br from-amber-300 via-amber-400 to-amber-600 text-[#3d2403] font-black text-sm shadow-[0_0_15px_rgba(245,158,11,0.5)] border-2 border-amber-200">
-          <Crown size={12} className="absolute -top-1.5 text-amber-300 fill-amber-300 drop-shadow" />
-          <span>1</span>
-        </div>
-      </div>
-    );
-  }
-  if (rank === 2) {
-    return (
-      <div className="relative flex flex-col items-center select-none shrink-0">
-        <div className="relative flex items-center justify-center w-8 h-8 rounded-full bg-gradient-to-br from-slate-200 via-slate-300 to-slate-400 text-slate-800 font-black text-xs shadow-[0_0_12px_rgba(203,213,225,0.4)] border-2 border-slate-100">
-          <span>2</span>
-        </div>
-      </div>
-    );
-  }
+  const palette =
+    rank === 1
+      ? {
+          id: 'podium-medal-1',
+          top: '#ffe27a',
+          bottom: '#d9910e',
+          rim: '#fff1b8',
+          ribbonDark: '#b87609',
+          ribbonLight: '#e6a01d',
+          text: '#3b2100',
+        }
+      : rank === 2
+        ? {
+            id: 'podium-medal-2',
+            top: '#f1f5f9',
+            bottom: '#9aa5b5',
+            rim: '#ffffff',
+            ribbonDark: '#758296',
+            ribbonLight: '#a9b5c7',
+            text: '#1e293b',
+          }
+        : {
+            id: 'podium-medal-3',
+            top: '#e89b63',
+            bottom: '#a45322',
+            rim: '#f5be93',
+            ribbonDark: '#7f3e17',
+            ribbonLight: '#ba632d',
+            text: '#2d1204',
+          };
+
   return (
-    <div className="relative flex flex-col items-center select-none shrink-0">
-      <div className="relative flex items-center justify-center w-8 h-8 rounded-full bg-gradient-to-br from-amber-600 via-amber-700 to-amber-800 text-amber-100 font-black text-xs shadow-[0_0_12px_rgba(180,83,9,0.35)] border-2 border-amber-500/60">
-        <span>3</span>
-      </div>
+    <div className="relative flex items-center justify-center select-none shrink-0" aria-hidden="true">
+      <svg width="28" height="33" viewBox="0 0 36 42" className="block drop-shadow-sm">
+        <defs>
+          <linearGradient id={palette.id} x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor={palette.top} />
+            <stop offset="100%" stopColor={palette.bottom} />
+          </linearGradient>
+        </defs>
+        <polygon points="11,23 6,40 12.5,36 16.5,39.5 18,25" fill={palette.ribbonDark} />
+        <polygon points="25,23 30,40 23.5,36 19.5,39.5 18,25" fill={palette.ribbonLight} />
+        <circle cx="18" cy="17" r="13.5" fill={`url(#${palette.id})`} stroke={palette.rim} strokeWidth="1.2" />
+        <circle cx="18" cy="17" r="10.4" fill="none" stroke={palette.text} strokeOpacity="0.18" strokeWidth="1" />
+        <text
+          x="18"
+          y="21.5"
+          textAnchor="middle"
+          fill={palette.text}
+          fontSize="13.5"
+          fontWeight="800"
+          fontFamily="ui-sans-serif, system-ui, sans-serif"
+        >
+          {rank}
+        </text>
+      </svg>
     </div>
   );
 };
 
-// Podium Card Component - Streamlined & Compact
+// Podium Card Component
 const PodiumCard: React.FC<{
   user: LeaderboardUser;
   rank: number;
@@ -306,22 +347,22 @@ const PodiumCard: React.FC<{
   onSelect?: (username: string) => void;
 }> = ({ user, rank, periodLabel, showLevel, onSelect }) => {
   const isFirst = rank === 1;
+  const isSecond = rank === 2;
 
-  const cardBorderClass =
-    rank === 1
-      ? 'border-amber-400/50 bg-gradient-to-b from-amber-500/10 via-[var(--bg-surface)] to-[var(--bg-surface)] shadow-[var(--shadow-sm)] ring-1 ring-amber-400/30'
-      : 'border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-[var(--shadow-sm)]';
+  const orderClass = isFirst ? 'order-1 md:order-2' : isSecond ? 'order-2 md:order-1' : 'order-3 md:order-3';
 
-  const avatarBgClass =
-    rank === 1
-      ? 'bg-amber-100 text-amber-950 border-amber-300 dark:bg-amber-50 dark:text-slate-900'
-      : rank === 2
-      ? 'bg-slate-200 text-slate-900 border-slate-300 dark:bg-slate-100 dark:text-slate-900'
-      : 'bg-amber-100 text-amber-950 border-amber-300 dark:bg-amber-100/90 dark:text-amber-950';
+  const cardSurfaceClass = isFirst
+    ? 'border-amber-400/90 dark:border-amber-400/85 bg-gradient-to-b from-amber-500/[0.13] via-[var(--bg-surface)] to-[var(--bg-surface)] shadow-[0_10px_28px_-10px_rgba(245,158,11,0.25)]'
+    : isSecond
+      ? 'border-[var(--border-strong)] dark:border-white/15 bg-[var(--bg-surface)] shadow-[var(--shadow-sm)]'
+      : 'border-amber-700/35 dark:border-amber-700/40 bg-gradient-to-b from-amber-700/[0.06] via-[var(--bg-surface)] to-[var(--bg-surface)] shadow-[var(--shadow-sm)]';
+
+  const levelPillClass = isSecond
+    ? 'border-[var(--border-default)] bg-[var(--bg-surface-muted)] text-[var(--text-secondary)]'
+    : 'border-amber-500/30 bg-amber-500/15 text-amber-700 dark:text-amber-400';
 
   return (
-    <div className={`w-full ${isFirst ? 'md:-translate-y-1' : ''}`}>
-      {/* Main Glass Card */}
+    <div className={`w-full ${orderClass} ${isFirst ? 'md:-translate-y-1' : ''}`}>
       <div
         onClick={() => onSelect?.(user.username)}
         role="button"
@@ -332,29 +373,29 @@ const PodiumCard: React.FC<{
             onSelect?.(user.username);
           }
         }}
-        className={`w-full h-full rounded-2xl border p-3 sm:p-3.5 transition-all duration-300 hover:scale-[1.02] active:scale-[0.99] cursor-pointer flex flex-col justify-between ${cardBorderClass}`}
+        className={`w-full h-full rounded-2xl border p-3 sm:p-3.5 transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.99] cursor-pointer flex flex-col justify-between ${cardSurfaceClass}`}
       >
-        {/* Top Row: Medal + Avatar & Username + Solved Score */}
+        {/* Top Row: Medal + Avatar + Name/Level + Solved Score */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            {/* Medal */}
             <PodiumMedal rank={rank} />
 
-            {/* Avatar Initial */}
-            <div
-              className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center font-extrabold text-xs sm:text-sm border shrink-0 shadow-xs ${avatarBgClass}`}
-            >
-              {(user.username || 'U').charAt(0).toUpperCase()}
-            </div>
+            <UserAvatar
+              user={user}
+              size={36}
+              tone={rank === 1 ? 'gold' : rank === 2 ? 'silver' : 'bronze'}
+              lazy={false}
+            />
 
-            {/* Username & Level */}
             <div className="min-w-0">
               <h3 className="font-bold text-[var(--text-primary)] text-xs sm:text-sm truncate leading-tight">
                 {user.username || 'Anonymous'}
               </h3>
               {showLevel && (
                 <div className="mt-0.5">
-                  <span className="inline-flex items-center rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.2 text-[8px] sm:text-[9px] font-bold text-amber-700 dark:text-amber-300">
+                  <span
+                    className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[8px] sm:text-[9px] font-bold leading-none ${levelPillClass}`}
+                  >
                     Lv. {user.level}
                   </span>
                 </div>
@@ -362,42 +403,50 @@ const PodiumCard: React.FC<{
             </div>
           </div>
 
-          {/* Solved Score */}
-          <div className="text-right shrink-0">
-            <p className="font-mono text-sm sm:text-base font-black text-[var(--text-primary)] leading-none">
-              {user.solvedCount}{' '}
-              <span className="text-[9px] sm:text-[10px] font-bold text-amber-600 dark:text-amber-400 uppercase">QS</span>
+          <div className="shrink-0 pl-2.5 py-0.5 border-l border-[var(--border-subtle)] text-right">
+            <p className="font-mono text-sm sm:text-base font-black text-[var(--text-primary)] leading-none tracking-tight">
+              {user.solvedCount}
+              <span className="ml-1 text-[9px] sm:text-[10px] font-bold text-amber-500 uppercase">QS</span>
             </p>
-            <p className="text-[8px] sm:text-[9px] font-semibold text-[var(--text-muted)] mt-0.5 uppercase tracking-wide">
+            <p className="text-[8px] sm:text-[9px] font-semibold text-[var(--text-muted)] mt-0.5 uppercase tracking-wide leading-none">
               {periodLabel}
             </p>
           </div>
         </div>
 
-        {/* Bottom Sub-stats Row - Compact single line */}
-        <div className="mt-2.5 pt-2 border-t border-[var(--border-subtle)] grid grid-cols-3 gap-1 text-center">
-          <div className="rounded-lg bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)] py-1 px-1 flex items-center justify-center gap-1">
-            <Flame size={11} className="text-amber-500 fill-amber-500 dark:text-amber-400 dark:fill-amber-400 shrink-0" />
-            <div className="text-left leading-tight">
-              <span className="font-mono font-bold text-[var(--text-primary)] text-xs block">{user.maxStreak}</span>
-              <span className="text-[8px] text-[var(--text-muted)] uppercase tracking-tight block">Streak</span>
+        {/* Hairline Divider */}
+        <div className="my-2.5 border-t border-[var(--border-subtle)]" />
+
+        {/* Unified Lower Stats Strip (Centered Text) */}
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/80 dark:bg-white/[0.03] grid grid-cols-3 divide-x divide-[var(--border-subtle)]">
+          <div className="px-1 py-1.5 flex flex-col items-center justify-center text-center min-w-0">
+            <div className="inline-flex items-center justify-center gap-1 text-[9px] font-medium text-[var(--text-muted)] whitespace-nowrap">
+              <Calendar size={10} className="shrink-0 opacity-80" />
+              <span>Streak</span>
             </div>
+            <span className="mt-0.5 font-mono text-xs font-bold text-[var(--text-primary)] leading-tight whitespace-nowrap">
+              {user.maxStreak} {user.maxStreak === 1 ? 'day' : 'days'}
+            </span>
           </div>
 
-          <div className="rounded-lg bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)] py-1 px-1 flex items-center justify-center gap-1">
-            <Target size={11} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <div className="text-left leading-tight">
-              <span className="font-mono font-bold text-[var(--text-primary)] text-xs block">{user.totalSolved}</span>
-              <span className="text-[8px] text-[var(--text-muted)] uppercase tracking-tight block">Total</span>
+          <div className="px-1 py-1.5 flex flex-col items-center justify-center text-center min-w-0">
+            <div className="inline-flex items-center justify-center gap-1 text-[9px] font-medium text-[var(--text-muted)] whitespace-nowrap">
+              <Layers size={10} className="shrink-0 opacity-80" />
+              <span>Total solved</span>
             </div>
+            <span className="mt-0.5 font-mono text-xs font-bold text-[var(--text-primary)] leading-tight">
+              {user.totalSolved}
+            </span>
           </div>
 
-          <div className="rounded-lg bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)] py-1 px-1 flex items-center justify-center gap-1">
-            <Calendar size={11} className="text-sky-600 dark:text-sky-400 shrink-0" />
-            <div className="text-left leading-tight">
-              <span className="font-mono font-bold text-[var(--text-primary)] text-xs block">{user.solvedThisWeek}</span>
-              <span className="text-[8px] text-[var(--text-muted)] uppercase tracking-tight block">Week</span>
+          <div className="px-1 py-1.5 flex flex-col items-center justify-center text-center min-w-0">
+            <div className="inline-flex items-center justify-center gap-1 text-[9px] font-medium text-[var(--text-muted)] whitespace-nowrap">
+              <BarChart2 size={10} className="shrink-0 opacity-80" />
+              <span>This week</span>
             </div>
+            <span className="mt-0.5 font-mono text-xs font-bold text-[var(--text-primary)] leading-tight">
+              {user.solvedThisWeek}
+            </span>
           </div>
         </div>
       </div>
@@ -575,7 +624,7 @@ const LeaderboardPage: React.FC = () => {
         ) : (
           <>
             {/* ========================================================= */}
-            {/* TOP 3 PODIUM SECTION - Compact & Centered */}
+            {/* TOP 3 PODIUM SECTION - Ribbon Medals & Centered Sub-stats */}
             {/* ========================================================= */}
             {settings?.isPodiumEnabled !== false && orderedPodium.length > 0 && (
               <section className="pt-1 flex justify-center">
@@ -790,19 +839,12 @@ const LeaderboardPage: React.FC = () => {
                             {/* User Column */}
                             <td className="py-2.5 px-3">
                               <div className="flex items-center gap-2.5">
-                                <div
-                                  className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 ${
-                                    user.rank === 1
-                                      ? 'bg-amber-100 text-amber-950 font-black'
-                                      : user.rank === 2
-                                      ? 'bg-slate-200 text-slate-900 font-black'
-                                      : user.rank === 3
-                                      ? 'bg-amber-100 text-amber-900 font-black'
-                                      : 'bg-[var(--bg-surface-muted)] text-[var(--text-primary)] border border-[var(--border-subtle)]'
-                                  }`}
-                                >
-                                  {(user.username || 'U').charAt(0).toUpperCase()}
-                                </div>
+                                <UserAvatar
+                                  user={user}
+                                  size={28}
+                                  tone={user.rank === 1 ? 'gold' : user.rank === 2 ? 'silver' : user.rank === 3 ? 'bronze' : 'default'}
+                                  lazy={true}
+                                />
 
                                 <div className="flex items-center gap-1.5 min-w-0">
                                   <span

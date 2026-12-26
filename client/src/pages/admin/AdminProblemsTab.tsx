@@ -61,7 +61,7 @@ export interface AdminProblem {
     codeSnippets: Array<{ language: string; code: string }>;
   }>;
   externalReferences?: Array<{
-    platform: 'LEETCODE' | 'GFG';
+    platform: 'LEETCODE' | 'GFG' | 'CODEFORCES';
     slug: string;
     externalProblemId?: string;
     sourceUrl?: string;

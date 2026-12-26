@@ -1,5 +1,6 @@
 const { calculateLevel, calculateStreaks } = require('./leaderboardService');
 const { normalizeStoredPlatformProfiles } = require('./platformProfiles');
+const { sanitizePublicAvatarFields } = require('./userAccess');
 
 /**
  * Computes catalog difficulty totals and a user's solved breakdown from active sheet problems.
@@ -52,6 +53,7 @@ const buildUserSolveStats = (user, problems = [], verifiedProgressDocs = []) => 
   return {
     username: user?.username || '',
     displayName: user?.displayName || '',
+    ...sanitizePublicAvatarFields(user),
     platformProfiles: normalizeStoredPlatformProfiles(user?.platformProfiles),
     totalQuestions,
     totalSolved,

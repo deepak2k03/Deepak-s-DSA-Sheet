@@ -1,10 +1,13 @@
 import React from 'react';
 import { SearchBox, FilterChip, PaginationBar } from './AdminUIPrimitives';
-import { getStoredUser } from '../../utils/auth';
+import { getStoredUser, type ProfilePictureInfo } from '../../utils/auth';
+import { UserAvatar } from '../../components/UserAvatar';
 
 export interface AdminUser {
   id: string;
   username: string;
+  avatarUrl?: string | null;
+  profilePicture?: ProfilePictureInfo | null;
   email: string;
   solvedProblems: string[];
   role: 'user' | 'admin';
@@ -143,9 +146,11 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
               key={user.id}
               className="flex flex-col gap-4 rounded-2xl border border-slate-200/80 p-4 dark:border-white/10 md:flex-row md:items-center md:justify-between"
             >
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="font-semibold text-slate-900 dark:text-white">{user.username}</h3>
+              <div className="flex items-center gap-3.5 min-w-0">
+                <UserAvatar user={user} size={36} lazy={true} />
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-semibold text-slate-900 dark:text-white">{user.username}</h3>
                   {isSelf && (
                     <span className="rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
                       You
@@ -171,9 +176,10 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
                   </span>
                 </div>
                 <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{user.email}</p>
-                <p className="mt-2 text-xs font-medium uppercase tracking-wide text-slate-400">
-                  Solved {user.solvedProblems?.length || 0} problems
-                </p>
+                  <p className="mt-2 text-xs font-medium uppercase tracking-wide text-slate-400">
+                    Solved {user.solvedProblems?.length || 0} problems
+                  </p>
+                </div>
               </div>
               <div className="flex flex-wrap gap-2">
                 {user.role !== 'admin' && (

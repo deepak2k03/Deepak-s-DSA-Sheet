@@ -1,6 +1,7 @@
 import React, { lazy, Suspense } from "react";
 import { Routes, Route, useLocation, Navigate, Link } from "react-router-dom";
 import { ThemeProvider } from "./contexts/ThemeContext";
+import { ToastProvider } from "./contexts/ToastContext";
 import ErrorBoundary from "./components/ErrorBoundary";
 import HomePage from "./components/HomePage";
 import Header from "./components/Header";
@@ -36,8 +37,9 @@ function App() {
 
   return (
     <ThemeProvider>
-      <div
-        className="min-h-screen font-sans"
+      <ToastProvider>
+        <div
+          className="min-h-screen font-sans"
         style={{
           backgroundColor: 'var(--bg-base)',
           color: 'var(--text-primary)',
@@ -94,7 +96,8 @@ function App() {
             </Suspense>
           </div>
         </ErrorBoundary>
-      </div>
+        </div>
+      </ToastProvider>
     </ThemeProvider>
   );
 }

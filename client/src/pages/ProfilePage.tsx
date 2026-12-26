@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { 
   Mail,
@@ -22,14 +22,21 @@ import {
 } from 'lucide-react';
 import AnimatedBackground from '../components/AnimatedBackground';
 import { CodingProfilesCard } from '../components/CodingProfilesCard';
+import { ProfilePictureCropModal } from '../components/ProfilePictureCropModal';
+import { UserAvatar } from '../components/UserAvatar';
 import Footer from '../components/Footer';
 import { apiUrl } from '../config';
+import { useToast } from '../contexts/ToastContext';
 import {
   getStoredToken,
   getStoredUser,
   updateStoredUser,
+  type ProfilePictureInfo,
   type UserProblemProgressItem,
 } from '../utils/auth';
+import { cropAndCompressAvatar, validateAvatarFileBeforeCrop } from '../utils/imageCrop';
+import { removeProfilePictureApi, uploadProfilePictureApi } from '../utils/profilePictureApi';
+import type { Area } from 'react-easy-crop';
 import { fetchPublicTopics } from '../utils/topicApi';
 import { getCanonicalTopicSlug } from '../utils/topics';
 import { buildMonthwiseHeatmap, getHeatmapIntensityLevel } from '../utils/heatmap';
@@ -53,6 +60,8 @@ interface Problem {
 interface UserData {
   username: string;
   displayName?: string;
+  avatarUrl?: string | null;
+  profilePicture?: ProfilePictureInfo | null;
   platformProfiles?: PlatformProfiles;
   email?: string;
   solvedProblems: string[];
@@ -99,6 +108,12 @@ const ProfilePage: React.FC = () => {
   const [savingUsername, setSavingUsername] = useState(false);
   const [usernameFeedback, setUsernameFeedback] = useState<{ type: 'error' | 'success'; msg: string } | null>(null);
 
+  const toast = useToast();
+  const avatarFileInputRef = useRef<HTMLInputElement>(null);
+  const [cropImageSrc, setCropImageSrc] = useState<string | null>(null);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [cropModalError, setCropModalError] = useState<string | null>(null);
+
   useEffect(() => {
     let isMounted = true;
     const fetchData = async () => {
@@ -126,6 +141,8 @@ const ProfilePage: React.FC = () => {
             setUser({
               username: profileData.user.username,
               displayName: profileData.user.displayName,
+              avatarUrl: profileData.user.avatarUrl || null,
+              profilePicture: profileData.user.profilePicture || null,
               platformProfiles: profileData.user.platformProfiles,
               solvedProblems: profileData.user.solvedProblems || [],
               verifiedProblemIds: profileData.user.verifiedProblemIds || [],
@@ -158,7 +175,14 @@ const ProfilePage: React.FC = () => {
           const probData = await probRes.json();
 
           if (isMounted) {
-            if (userRes.ok) setUser(userData);
+            if (userRes.ok) {
+              setUser(userData);
+              updateStoredUser((prev) => ({
+                ...prev,
+                avatarUrl: userData.avatarUrl ?? null,
+                profilePicture: userData.profilePicture ?? null,
+              }));
+            }
             if (probRes.ok) setAllProblems(probData);
             setTopicCatalog(topics);
           }
@@ -262,6 +286,85 @@ const ProfilePage: React.FC = () => {
       setUsernameFeedback({ type: 'error', msg: err.message || 'Failed to update username.' });
     } finally {
       setSavingUsername(false);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (cropImageSrc) {
+        URL.revokeObjectURL(cropImageSrc);
+      }
+    };
+  }, [cropImageSrc]);
+
+  const closeCropModal = () => {
+    if (cropImageSrc) {
+      URL.revokeObjectURL(cropImageSrc);
+    }
+    setCropImageSrc(null);
+    setCropModalError(null);
+  };
+
+  const handleAvatarFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const validation = await validateAvatarFileBeforeCrop(file);
+    if (!validation.valid) {
+      toast.error(validation.message);
+      return;
+    }
+
+    if (cropImageSrc) {
+      URL.revokeObjectURL(cropImageSrc);
+    }
+    const objectUrl = URL.createObjectURL(file);
+    setCropModalError(null);
+    setCropImageSrc(objectUrl);
+  };
+
+  const handleSaveCroppedAvatar = async (croppedAreaPixels: Area) => {
+    if (!cropImageSrc || avatarBusy) return;
+    setAvatarBusy(true);
+    setCropModalError(null);
+
+    try {
+      const compressedBlob = await cropAndCompressAvatar(cropImageSrc, croppedAreaPixels);
+      const res = await uploadProfilePictureApi(compressedBlob);
+      const nextPicture = res.profilePicture || null;
+
+      setUser((prev) => (prev ? { ...prev, profilePicture: nextPicture } : prev));
+      updateStoredUser((prev) => ({
+        ...prev,
+        profilePicture: nextPicture,
+      }));
+      closeCropModal();
+      toast.success('Profile picture updated.');
+    } catch (err: any) {
+      const message = err?.message || 'Unable to update your profile picture. Please try again.';
+      setCropModalError(message);
+      toast.error(message);
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    if (avatarBusy) return;
+    setAvatarBusy(true);
+    try {
+      await removeProfilePictureApi();
+      setUser((prev) => (prev ? { ...prev, profilePicture: null } : prev));
+      updateStoredUser((prev) => ({
+        ...prev,
+        profilePicture: null,
+      }));
+      toast.success('Profile picture removed.');
+    } catch (err: any) {
+      toast.error(err?.message || 'Unable to remove your profile picture. Please try again.');
+    } finally {
+      setAvatarBusy(false);
     }
   };
 
@@ -472,9 +575,25 @@ const ProfilePage: React.FC = () => {
         <div className="mb-8 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-6 sm:p-8 shadow-[var(--shadow-sm)]">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
             <div className="flex items-center gap-5">
-              <div className="h-16 w-16 sm:h-20 sm:w-20 rounded-2xl bg-emerald-600 dark:bg-emerald-500 text-white flex items-center justify-center text-2xl sm:text-3xl font-bold uppercase tracking-wider shrink-0">
-                {user.username.charAt(0)}
-              </div>
+              <UserAvatar
+                user={user}
+                size={96}
+                editable={isOwnProfile}
+                uploading={avatarBusy}
+                onUploadClick={() => avatarFileInputRef.current?.click()}
+                onRemoveClick={handleRemoveAvatar}
+                lazy={false}
+              />
+              {isOwnProfile && (
+                <input
+                  ref={avatarFileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handleAvatarFileSelect}
+                  aria-label="Choose profile picture file"
+                  className="hidden"
+                />
+              )}
               <div className="min-w-0">
                 <div className="flex items-center gap-2.5 flex-wrap">
                   <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-[var(--text-primary)] truncate">
@@ -1297,6 +1416,14 @@ const ProfilePage: React.FC = () => {
 
       </main>
       <Footer />
+      <ProfilePictureCropModal
+        imageSrc={cropImageSrc || ''}
+        isOpen={Boolean(cropImageSrc)}
+        saving={avatarBusy}
+        error={cropModalError}
+        onCancel={closeCropModal}
+        onSave={handleSaveCroppedAvatar}
+      />
     </div>
   );
 };

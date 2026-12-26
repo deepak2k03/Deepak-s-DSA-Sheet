@@ -7,6 +7,7 @@ const seedDefaultTopics = require('./utils/seedDefaultTopics');
 const seedDefaultVisualizers = require('./utils/seedDefaultVisualizers');
 const seedThreePillarVisualizers = require('./utils/seedThreePillarVisualizers');
 const { globalRateLimiter } = require('./utils/rateLimiter');
+const { startR2DeletionRetryWorker } = require('./services/profilePictureStorage');
 
 const app = express();
 
@@ -20,6 +21,7 @@ app.get('/api/health', (req, res) => {
 });
 
 app.use('/api/auth', require('./routes/auth'));
+app.use('/api/users', require('./routes/users'));
 app.use('/api/coding-profiles', require('./routes/codingProfiles'));
 app.use('/api/problems', require('./routes/problems'));
 app.use('/api/topics', require('./routes/topics'));
@@ -33,6 +35,7 @@ const startServer = async () => {
 	await seedDefaultTopics();
 	await seedDefaultVisualizers();
 	await seedThreePillarVisualizers();
+	startR2DeletionRetryWorker();
 
 	app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
 };

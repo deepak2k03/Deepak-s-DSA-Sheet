@@ -13,7 +13,7 @@ const auth = require('../middleware/auth');
 const { requireExternalApiKey } = require('../middleware/externalApiKey');
 const { createStatsCorsOptions } = require('../utils/corsConfig');
 const { authRateLimiter } = require('../utils/rateLimiter');
-const { getRoleForEmail, sanitizeUser } = require('../utils/userAccess');
+const { getRoleForEmail, sanitizeUser, sanitizePublicAvatarFields } = require('../utils/userAccess');
 const {
   getCachedLeaderboard,
   setCachedLeaderboard,
@@ -213,7 +213,9 @@ router.post('/google', authRateLimiter, async (req, res) => {
     const payload = ticket.getPayload();
     if (!payload) return res.status(400).json({ msg: 'Invalid Google token' });
 
-    const { sub: googleId, email, name, email_verified } = payload;
+    const { sub: googleId, email, name, picture, email_verified } = payload;
+    const googlePictureUrl =
+      typeof picture === 'string' && picture.startsWith('https://') ? picture.trim() : null;
 
     if (!email_verified && process.env.ENFORCE_EMAIL_VERIFICATION === 'true') {
       return res.status(403).json({ msg: 'Google email is not verified' });
@@ -232,6 +234,7 @@ router.post('/google', authRateLimiter, async (req, res) => {
         username: uniqueHandle,
         usernameLower: uniqueHandle.toLowerCase(),
         displayName: (name || '').trim(),
+        avatarUrl: googlePictureUrl,
         email,
         password: dummyPassword,
         authProvider: 'google',
@@ -250,11 +253,19 @@ router.post('/google', authRateLimiter, async (req, res) => {
         entityId: String(user._id),
       });
     } else {
-      // Link Google account to existing user if not already linked
+      // Link Google account or capture missing OAuth avatar without overwriting custom profile picture
+      let changed = false;
       if (!user.googleId) {
         user.googleId = googleId;
         user.authProvider = 'google';
         user.emailVerified = true;
+        changed = true;
+      }
+      if (!user.avatarUrl && googlePictureUrl) {
+        user.avatarUrl = googlePictureUrl;
+        changed = true;
+      }
+      if (changed) {
         await user.save();
       }
 
@@ -543,13 +554,16 @@ router.patch('/platform-profiles', auth, async (req, res) => {
     await user.save();
 
     if (
-      (updates.leetcode !== undefined || updates.geeksforgeeks !== undefined) &&
+      (updates.leetcode !== undefined ||
+        updates.geeksforgeeks !== undefined ||
+        updates.codeforces !== undefined) &&
       (mongoose.connection.readyState === 1 ||
         CodingPlatformConnection.findOne !== mongoose.Model.findOne)
     ) {
       for (const [profileKey, platformEnum] of [
         ['leetcode', 'LEETCODE'],
         ['geeksforgeeks', 'GFG'],
+        ['codeforces', 'CODEFORCES'],
       ]) {
         if (updates[profileKey] === undefined) continue;
         const newHandle = updates[profileKey];
@@ -651,7 +665,7 @@ router.get(
       ],
       isActive: { $ne: false },
     })
-      .select('_id username displayName platformProfiles solvedProblems solvedHistory')
+      .select('_id username displayName avatarUrl profilePicture.url profilePicture.updatedAt platformProfiles solvedProblems solvedHistory')
       .lean();
 
     if (!user) {
@@ -690,7 +704,7 @@ router.get('/profile/:username', async (req, res) => {
       ],
       isActive: { $ne: false },
     })
-      .select('_id username displayName platformProfiles solvedProblems solvedHistory createdAt role')
+      .select('_id username displayName avatarUrl profilePicture.url profilePicture.updatedAt platformProfiles solvedProblems solvedHistory createdAt role')
       .lean();
 
     if (!user) {
@@ -817,6 +831,7 @@ router.get('/profile/:username', async (req, res) => {
       user: {
         username: user.username,
         displayName: user.displayName || '',
+        ...sanitizePublicAvatarFields(user),
         platformProfiles: normalizeStoredPlatformProfiles(user.platformProfiles),
         role: user.role,
         createdAt: user.createdAt,

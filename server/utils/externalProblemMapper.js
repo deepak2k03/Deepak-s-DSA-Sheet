@@ -1,4 +1,4 @@
-const SUPPORTED_VERIFICATION_PLATFORMS = ['LEETCODE', 'GFG'];
+const SUPPORTED_VERIFICATION_PLATFORMS = ['LEETCODE', 'GFG', 'CODEFORCES'];
 
 const normalizeSlugToken = (rawSlug) => {
   if (!rawSlug || typeof rawSlug !== 'string') return '';
@@ -6,6 +6,23 @@ const normalizeSlugToken = (rawSlug) => {
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9_-]/g, '');
+};
+
+const normalizeCodeforcesSlugToken = (rawSlug) => {
+  if (!rawSlug || typeof rawSlug !== 'string') return '';
+  const cleaned = rawSlug
+    .trim()
+    .toLowerCase()
+    .replace(/\//g, '-')
+    .replace(/[^a-z0-9_-]/g, '');
+
+  // Normalize compact form like "4a" or "1900b1" into "4-a" / "1900-b1"
+  const compactMatch = cleaned.match(/^(\d+)([a-z][a-z0-9]*)$/);
+  if (compactMatch) {
+    return `${compactMatch[1]}-${compactMatch[2]}`;
+  }
+
+  return cleaned;
 };
 
 const normalizeLeetCodeProblemUrl = (rawUrl) => {
@@ -78,12 +95,73 @@ const normalizeGfgProblemUrl = (rawUrl) => {
   };
 };
 
+const normalizeCodeforcesProblemUrl = (rawUrl) => {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+
+  let parsed;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    return null;
+  }
+
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+  if (host !== 'codeforces.com' && !host.endsWith('.codeforces.com')) {
+    return null;
+  }
+
+  const segments = parsed.pathname.split('/').filter(Boolean);
+  let contestId = '';
+  let index = '';
+
+  // /problemset/problem/<contestId>/<index>
+  if (
+    segments.length >= 4 &&
+    segments[0].toLowerCase() === 'problemset' &&
+    segments[1].toLowerCase() === 'problem'
+  ) {
+    contestId = segments[2];
+    index = segments[3];
+  } else if (
+    // /contest/<contestId>/problem/<index> or /gym/<contestId>/problem/<index>
+    segments.length >= 4 &&
+    (segments[0].toLowerCase() === 'contest' || segments[0].toLowerCase() === 'gym') &&
+    segments[2].toLowerCase() === 'problem'
+  ) {
+    contestId = segments[1];
+    index = segments[3];
+  } else {
+    return null;
+  }
+
+  if (!/^\d+$/.test(contestId) || !/^[a-z0-9]+$/i.test(index)) {
+    return null;
+  }
+
+  const normalizedIndex = index.toLowerCase();
+  const slug = `${contestId}-${normalizedIndex}`;
+  const isGym = segments[0].toLowerCase() === 'gym';
+
+  return {
+    platform: 'CODEFORCES',
+    slug,
+    externalProblemId: `${contestId}${normalizedIndex.toUpperCase()}`,
+    sourceUrl: isGym
+      ? `https://codeforces.com/gym/${contestId}/problem/${normalizedIndex.toUpperCase()}`
+      : `https://codeforces.com/problemset/problem/${contestId}/${normalizedIndex.toUpperCase()}`,
+    verifiedMapping: true,
+  };
+};
+
 const extractExternalReferencesFromUrl = (rawUrl) => {
   const leetcodeRef = normalizeLeetCodeProblemUrl(rawUrl);
   if (leetcodeRef) return [leetcodeRef];
 
   const gfgRef = normalizeGfgProblemUrl(rawUrl);
   if (gfgRef) return [gfgRef];
+
+  const codeforcesRef = normalizeCodeforcesProblemUrl(rawUrl);
+  if (codeforcesRef) return [codeforcesRef];
 
   return [];
 };
@@ -102,8 +180,12 @@ const sanitizeExternalReferences = (rawRefs) => {
       const extracted =
         platform === 'LEETCODE'
           ? normalizeLeetCodeProblemUrl(ref.sourceUrl)
-          : normalizeGfgProblemUrl(ref.sourceUrl);
+          : platform === 'CODEFORCES'
+            ? normalizeCodeforcesProblemUrl(ref.sourceUrl)
+            : normalizeGfgProblemUrl(ref.sourceUrl);
       slug = extracted ? extracted.slug : '';
+    } else if (platform === 'CODEFORCES') {
+      slug = normalizeCodeforcesSlugToken(String(ref.slug || ''));
     } else {
       slug = normalizeSlugToken(String(ref.slug || ''));
     }
@@ -155,8 +237,10 @@ const requiresExternalVerification = (problem) =>
 module.exports = {
   SUPPORTED_VERIFICATION_PLATFORMS,
   normalizeSlugToken,
+  normalizeCodeforcesSlugToken,
   normalizeLeetCodeProblemUrl,
   normalizeGfgProblemUrl,
+  normalizeCodeforcesProblemUrl,
   extractExternalReferencesFromUrl,
   sanitizeExternalReferences,
   mergeExternalReferences,

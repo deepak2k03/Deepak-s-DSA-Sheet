@@ -666,7 +666,20 @@ describe('verified leaderboard scoring & synchronization isolation', () => {
       assert.equal(gfgRes.statusCode, 403);
       assert.equal(gfgRes.body.errorCode, 'VERIFICATION_REQUIRED');
 
-      // 3. Non-LC/GFG problem (CodeStudio / HackerRank) -> 200 manual tick allowed
+      // 3. Codeforces problem without verification -> 403 VERIFICATION_REQUIRED
+      Problem.findOne = () => ({
+        select: async () => ({
+          id: 103,
+          link: 'https://codeforces.com/problemset/problem/4/A',
+          externalReferences: [],
+        }),
+      });
+      const cfRes = mockRes();
+      await handler({ userId: 'u1', body: { problemId: 103 } }, cfRes);
+      assert.equal(cfRes.statusCode, 403);
+      assert.equal(cfRes.body.errorCode, 'VERIFICATION_REQUIRED');
+
+      // 4. Non-LC/GFG/CF problem (CodeStudio / HackerRank) -> 200 manual tick allowed
       Problem.findOne = () => ({
         select: async () => ({
           id: 300,
@@ -684,6 +697,109 @@ describe('verified leaderboard scoring & synchronization isolation', () => {
       Problem.findOne = origProblemFindOne;
       UserProblemProgress.findOne = origProgressFindOne;
       UserProblemProgress.findOneAndUpdate = origProgressUpdate;
+    }
+  });
+
+  it('verifies a Codeforces problem solved within the last 24 hours on demand', async () => {
+    const origConnFind = CodingPlatformConnection.find;
+    const origSyncLogCreate = PlatformSyncLog.create;
+    const origProblemFindOne = Problem.findOne;
+    const origProgressFindOne = UserProblemProgress.findOne;
+    const origProgressFind = UserProblemProgress.find;
+    const origProgressBulkWrite = UserProblemProgress.bulkWrite;
+    const origEvidenceUpdateOne = ProblemVerificationEvidence.updateOne;
+    const origEvidenceFind = ProblemVerificationEvidence.find;
+    const origUserFindById = User.findById;
+    const origUserUpdate = User.findByIdAndUpdate;
+
+    try {
+      recentSubmissionCache.clear();
+      Problem.findOne = () => ({
+        lean: async () => ({
+          id: 401,
+          link: 'https://codeforces.com/problemset/problem/4/A',
+          externalReferences: [],
+        }),
+      });
+      let calls = 0;
+      UserProblemProgress.findOne = () => ({
+        lean: async () => {
+          calls += 1;
+          return calls === 1
+            ? null
+            : {
+                problemId: 401,
+                verificationStatus: 'VERIFIED',
+                leaderboardEligible: true,
+                verifiedPlatforms: ['CODEFORCES'],
+                verifiedAt: new Date(),
+              };
+        },
+      });
+      UserProblemProgress.find = () => ({ lean: async () => [] });
+      UserProblemProgress.bulkWrite = async () => {};
+      ProblemVerificationEvidence.updateOne = async () => {};
+      ProblemVerificationEvidence.find = () => ({
+        lean: async () => [
+          { problemId: 401, platform: 'CODEFORCES', eligibilityStatus: 'ELIGIBLE', verifiedAt: new Date() },
+        ],
+      });
+      User.findById = () => ({ select: () => ({ lean: async () => ({ solvedProblems: [] }) }) });
+      User.findByIdAndUpdate = async () => {};
+      PlatformSyncLog.create = async (d) => d;
+      CodingPlatformConnection.find = async () => [
+        {
+          _id: 'conn-cf',
+          userId: 'u1',
+          platform: 'CODEFORCES',
+          username: 'tourist_cf',
+          ownershipStatus: 'VERIFIED',
+          connectionStatus: 'ACTIVE',
+          async save() {},
+        },
+      ];
+
+      const cfService = new ExternalVerificationService({
+        configLoader: async () => ({
+          providers: { LEETCODE: false, GFG: false, CODEFORCES: true },
+          syncCooldownSeconds: 60,
+          submissionCacheTtlMs: 120000,
+          submissionMaxAgeHours: 24,
+          challengeTtlMs: 900000,
+        }),
+        adapters: {
+          CODEFORCES: {
+            validateUsername: (u) => u,
+            fetchSolvedSubmissions: async () => ({
+              platform: 'CODEFORCES',
+              records: [
+                {
+                  platform: 'CODEFORCES',
+                  externalSubmissionId: 'cf-sub-999',
+                  externalProblemId: '4A',
+                  problemSlug: '4-a',
+                  solvedAt: new Date(Date.now() - 3 * 60 * 60 * 1000), // 3 hours ago
+                },
+              ],
+            }),
+          },
+        },
+      });
+
+      const res = await cfService.verifySingleProblem({ userId: 'u1', problemId: 401 });
+      assert.equal(res.verified, true);
+      assert.deepEqual(res.verifiedPlatforms, ['CODEFORCES']);
+    } finally {
+      CodingPlatformConnection.find = origConnFind;
+      PlatformSyncLog.create = origSyncLogCreate;
+      Problem.findOne = origProblemFindOne;
+      UserProblemProgress.findOne = origProgressFindOne;
+      UserProblemProgress.find = origProgressFind;
+      UserProblemProgress.bulkWrite = origProgressBulkWrite;
+      ProblemVerificationEvidence.updateOne = origEvidenceUpdateOne;
+      ProblemVerificationEvidence.find = origEvidenceFind;
+      User.findById = origUserFindById;
+      User.findByIdAndUpdate = origUserUpdate;
     }
   });
 });

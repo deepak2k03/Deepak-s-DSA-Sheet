@@ -223,7 +223,7 @@ const TopicsPage: React.FC = () => {
                           </span>
                           <span className="text-emerald-600 dark:text-emerald-400">{pct}%</span>
                         </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-surface-muted)]">
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-inset)] transition-colors group-hover:bg-[var(--border-default)] dark:group-hover:bg-[var(--border-strong)]">
                           <div
                             className="h-full rounded-full bg-emerald-500 transition-all duration-500"
                             style={{ width: `${pct}%` }}

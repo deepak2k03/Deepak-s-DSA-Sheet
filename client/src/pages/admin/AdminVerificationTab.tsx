@@ -16,7 +16,7 @@ import { SearchBox, FilterChip, PaginationBar } from './AdminUIPrimitives';
 import type { AdminProblem } from './AdminProblemsTab';
 
 interface VerificationOverview {
-  providers: { LEETCODE: boolean; GFG: boolean };
+  providers: { LEETCODE: boolean; GFG: boolean; CODEFORCES: boolean };
   syncCooldownSeconds: number;
   pendingManualCount: number;
   failedSyncs24h: number;
@@ -25,7 +25,7 @@ interface VerificationOverview {
 
 interface AdminConnectionItem {
   id: string;
-  platform: 'LEETCODE' | 'GFG';
+  platform: 'LEETCODE' | 'GFG' | 'CODEFORCES';
   username: string;
   ownershipStatus: string;
   ownershipVerifiedAt?: string | null;
@@ -39,7 +39,7 @@ interface AdminConnectionItem {
 
 interface AdminSyncLogItem {
   id: string;
-  platform: 'LEETCODE' | 'GFG';
+  platform: 'LEETCODE' | 'GFG' | 'CODEFORCES';
   syncStatus: string;
   fetchedCount: number;
   matchedCount: number;
@@ -54,7 +54,7 @@ interface AdminSyncLogItem {
 interface AdminEvidenceItem {
   id: string;
   problemId: number;
-  platform: 'LEETCODE' | 'GFG';
+  platform: 'LEETCODE' | 'GFG' | 'CODEFORCES';
   platformUsername: string;
   externalProblemSlug: string;
   externalSubmissionId?: string;
@@ -107,6 +107,7 @@ export const AdminVerificationTab: React.FC<AdminVerificationTabProps> = ({
   const [editingProblemId, setEditingProblemId] = useState<string | null>(null);
   const [lcSlugInput, setLcSlugInput] = useState('');
   const [gfgSlugInput, setGfgSlugInput] = useState('');
+  const [cfSlugInput, setCfSlugInput] = useState('');
   const [savingMapping, setSavingMapping] = useState(false);
 
   const authHeaders = () => {
@@ -168,7 +169,7 @@ export const AdminVerificationTab: React.FC<AdminVerificationTabProps> = ({
     loadData();
   }, [loadData]);
 
-  const toggleProvider = async (platform: 'LEETCODE' | 'GFG') => {
+  const toggleProvider = async (platform: 'LEETCODE' | 'GFG' | 'CODEFORCES') => {
     if (!overview) return;
     setSavingProviders(true);
     try {
@@ -223,9 +224,10 @@ export const AdminVerificationTab: React.FC<AdminVerificationTabProps> = ({
   const handleSaveProblemMapping = async (problemMongoId: string) => {
     setSavingMapping(true);
     try {
-      const externalReferences: Array<{ platform: 'LEETCODE' | 'GFG'; slug: string }> = [];
+      const externalReferences: Array<{ platform: 'LEETCODE' | 'GFG' | 'CODEFORCES'; slug: string }> = [];
       if (lcSlugInput.trim()) externalReferences.push({ platform: 'LEETCODE', slug: lcSlugInput.trim() });
       if (gfgSlugInput.trim()) externalReferences.push({ platform: 'GFG', slug: gfgSlugInput.trim() });
+      if (cfSlugInput.trim()) externalReferences.push({ platform: 'CODEFORCES', slug: cfSlugInput.trim() });
 
       const res = await fetch(apiUrl(`/api/admin/verification/problems/${problemMongoId}/mappings`), {
         method: 'PUT',
@@ -269,12 +271,12 @@ export const AdminVerificationTab: React.FC<AdminVerificationTabProps> = ({
               External Submission Verification Controls
             </h2>
             <p className="text-xs text-[var(--text-muted)] mt-1">
-              Manage LeetCode & GeeksforGeeks verification feature flags, ownership reviews, evidence audits, and problem slug mappings.
+              Manage LeetCode, GeeksforGeeks, and Codeforces verification feature flags, ownership reviews, evidence audits, and problem slug mappings.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {(['LEETCODE', 'GFG'] as const).map((plat) => {
+            {(['LEETCODE', 'GFG', 'CODEFORCES'] as const).map((plat) => {
               const enabled = Boolean(overview?.providers?.[plat]);
               return (
                 <button
@@ -570,7 +572,7 @@ export const AdminVerificationTab: React.FC<AdminVerificationTabProps> = ({
         <section className="rounded-3xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-[var(--text-muted)]">
-              Inspect or correct canonical LeetCode and GeeksforGeeks slugs for sheet problems.
+              Inspect or correct canonical LeetCode, GeeksforGeeks, and Codeforces slugs for sheet problems.
             </p>
             <SearchBox
               value={mappingSearch}
@@ -584,6 +586,7 @@ export const AdminVerificationTab: React.FC<AdminVerificationTabProps> = ({
               const refs = prob.externalReferences || [];
               const lcRef = refs.find((r) => r.platform === 'LEETCODE')?.slug || '';
               const gfgRef = refs.find((r) => r.platform === 'GFG')?.slug || '';
+              const cfRef = refs.find((r) => r.platform === 'CODEFORCES')?.slug || '';
               const isEditing = editingProblemId === prob.id;
 
               return (
@@ -607,7 +610,8 @@ export const AdminVerificationTab: React.FC<AdminVerificationTabProps> = ({
                     <div className="flex items-center gap-2">
                       {lcRef && <span className="rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 px-2 py-0.5 font-mono">LC: {lcRef}</span>}
                       {gfgRef && <span className="rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 px-2 py-0.5 font-mono">GFG: {gfgRef}</span>}
-                      {!lcRef && !gfgRef && (
+                      {cfRef && <span className="rounded bg-sky-500/10 text-sky-600 dark:text-sky-400 px-2 py-0.5 font-mono">CF: {cfRef}</span>}
+                      {!lcRef && !gfgRef && !cfRef && (
                         <span className="inline-flex items-center gap-1 text-rose-500">
                           <AlertCircle size={12} /> Unmapped
                         </span>
@@ -621,6 +625,7 @@ export const AdminVerificationTab: React.FC<AdminVerificationTabProps> = ({
                             setEditingProblemId(prob.id);
                             setLcSlugInput(lcRef);
                             setGfgSlugInput(gfgRef);
+                            setCfSlugInput(cfRef);
                           }
                         }}
                         className="rounded-lg border border-[var(--border-default)] px-2.5 py-1 font-semibold hover:bg-[var(--bg-surface-hover)]"
@@ -644,6 +649,13 @@ export const AdminVerificationTab: React.FC<AdminVerificationTabProps> = ({
                         value={gfgSlugInput}
                         onChange={(e) => setGfgSlugInput(e.target.value)}
                         placeholder="GFG slug (e.g. key-pair5616)"
+                        className="flex-1 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 py-1.5"
+                      />
+                      <input
+                        type="text"
+                        value={cfSlugInput}
+                        onChange={(e) => setCfSlugInput(e.target.value)}
+                        placeholder="Codeforces slug (e.g. 4-a or 1900-b1)"
                         className="flex-1 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 py-1.5"
                       />
                       <button

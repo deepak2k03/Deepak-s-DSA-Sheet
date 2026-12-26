@@ -12,7 +12,7 @@ All endpoints are prefixed with `/api`. Protected routes require an `Authorizati
 | :--- | :--- | :--- | :--- |
 | `POST` | `/api/auth/signup` | Public | Register with unique handle (`username`), `email`, and `password`. |
 | `POST` | `/api/auth/login` | Public | Authenticate with `email` and `password`. Returns JWT and user payload. |
-| `POST` | `/api/auth/google` | Public | Verify Google OAuth ID token and authenticate or register user (auto-generates unique handle). |
+| `POST` | `/api/auth/google` | Public | Verify Google OAuth ID token, capture OAuth `avatarUrl` fallback if unset, and authenticate or register user. |
 | `POST` | `/api/auth/request-password-reset` | Public | Request a reset token delivered via Resend email. |
 | `POST` | `/api/auth/reset-password/:token` | Public | Reset account password using verified token. |
 | `POST` | `/api/auth/request-email-verification`| Auth | Trigger email verification link. |
@@ -23,7 +23,16 @@ All endpoints are prefixed with `/api`. Protected routes require an `Authorizati
 | `PATCH` | `/api/auth/platform-profiles` | Auth | Save or clear coding platform usernames (`{ platform, username }` or `{ platformProfiles }`). |
 | `GET` | `/api/auth/stats/:username` | API Key (`x-api-key`) | Lightweight summary of sheet totals and solved counts (`Easy`/`Medium`/`Hard`), protected by `CAREERQUANT_API_KEY` and restricted CORS. |
 | `GET` | `/api/auth/profile/:username` | Public | Fetch public user profile and full topic-wise breakdown of solved problems. |
-| `GET` | `/api/auth/leaderboard` | Public | Retrieve cached global rankings, levels, and solved stats. |
+| `GET` | `/api/auth/leaderboard` | Public | Retrieve cached global rankings, levels, solved stats, and sanitized avatar fields (`profilePicture`, `avatarUrl`). |
+
+---
+
+## 1.1 User Profile Pictures (`/api/users`)
+
+| Method | Endpoint | Access | Description |
+| :--- | :--- | :--- | :--- |
+| `PUT` | `/api/users/me/profile-picture` | Auth | Upload/replace profile picture (`multipart/form-data` field `image`, max 5 MB). Validates signature + non-animated format via Sharp, converts to `256×256` WebP (`<= 60 KB`), uploads to Cloudflare R2 with versioned UUID key, updates `User.profilePicture`, and removes prior custom R2 object. Rate-limited (5/hour, 20/day). |
+| `DELETE` | `/api/users/me/profile-picture` | Auth | Clear authenticated user's custom `profilePicture` reference and delete the R2 object while preserving OAuth `avatarUrl` fallback. |
 
 ---
 
@@ -36,7 +45,7 @@ All endpoints are prefixed with `/api`. Protected routes require an `Authorizati
 | `GET` | `/api/problems/single/:id` | Public | Fetch a single problem by ID or problemNumber. |
 | `GET` | `/api/problems/potd` | Public | Fetch the active Problem of the Day challenge. |
 | `GET` | `/api/problems/:topic` | Public | Fetch problems belonging to a canonical topic slug. |
-| `POST` | `/api/problems/sync` | Auth | Toggle personal `SELF_REPORTED` completion for non-LeetCode/GFG problems (`403 VERIFICATION_REQUIRED` for unverified LeetCode/GFG problems) or untick any completed problem (clears verification evidence and requires solving again within 24h to re-verify). |
+| `POST` | `/api/problems/sync` | Auth | Toggle personal `SELF_REPORTED` completion for non-LeetCode/GFG/Codeforces problems (`403 VERIFICATION_REQUIRED` for unverified LeetCode/GFG/Codeforces problems) or untick any completed problem (clears verification evidence and requires solving again within 24h to re-verify). |
 | `GET` | `/api/problems/:problemId/verification` | Auth | Retrieve external verification status, platform mappings, and evidence for a problem. |
 | `POST` | `/api/problems/:problemId/verify` | Auth | Verify that specific single problem on demand (submission must be accepted within the last 24 hours; never syncs other problems). |
 | `POST` | `/api/problems/sync-revision` | Auth | Toggle problem revision bookmark. |
@@ -48,10 +57,10 @@ All endpoints are prefixed with `/api`. Protected routes require an `Authorizati
 
 | Method | Endpoint | Access | Description |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/coding-profiles` | Auth | Fetch connected LeetCode/GFG accounts, provider flags, and pending challenges. |
-| `POST` | `/api/coding-profiles/connect` | Auth | Link a LeetCode or GFG handle (`{ platform, username }`) in unverified state. |
-| `POST` | `/api/coding-profiles/verify-ownership/start` | Auth | Issue a short-lived single-use `CQ-VERIFY-XXXXXX` bio token (`15m` TTL). |
-| `POST` | `/api/coding-profiles/verify-ownership` | Auth | Verify public bio token via adapter or queue for admin `MANUAL_REVIEW` when disabled/unavailable. |
+| `GET` | `/api/coding-profiles` | Auth | Fetch connected LeetCode, GFG, and Codeforces accounts, provider flags, and pending challenges. |
+| `POST` | `/api/coding-profiles/connect` | Auth | Link a LeetCode, GFG, or Codeforces handle (`{ platform, username }`) in unverified state. |
+| `POST` | `/api/coding-profiles/verify-ownership/start` | Auth | Issue a short-lived single-use `CQ-VERIFY-XXXXXX` verification token (`15m` TTL). |
+| `POST` | `/api/coding-profiles/verify-ownership` | Auth | Verify public profile/bio token via adapter or queue for admin `MANUAL_REVIEW` when disabled/unavailable. |
 | `DELETE` | `/api/coding-profiles/:id` | Auth | Disconnect a linked account, suspend its evidence eligibility, and recalculate leaderboard scores. |
 
 ---
@@ -123,7 +132,7 @@ All endpoints are prefixed with `/api`. Protected routes require an `Authorizati
 
 ### 5.7 External Verification & Mappings
 - `GET /api/admin/verification/overview`: Provider flags, pending manual reviews, 24h failure count, and unmapped problem count.
-- `POST /api/admin/verification/providers`: Toggle `LEETCODE` / `GFG` verification flags and cooldown seconds.
+- `POST /api/admin/verification/providers`: Toggle `LEETCODE` / `GFG` / `CODEFORCES` verification flags and cooldown seconds.
 - `GET /api/admin/verification/connections`: List connected platform accounts with ownership filters.
 - `PATCH /api/admin/verification/connections/:connectionId/review`: Approve manual ownership or revoke connection & suspend its leaderboard evidence.
 - `GET /api/admin/verification/sync-logs`: Inspect user synchronization outcomes and errors.
