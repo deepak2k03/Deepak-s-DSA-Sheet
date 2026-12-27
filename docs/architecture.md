@@ -1,104 +1,154 @@
 # System Architecture
 
-This document describes the high-level architecture of the DSA Sheet platform, detailing components, data boundaries, and communication flows.
+> **Related Docs:** [Directory Structure](./directory-structure.md) · [Modules](./modules.md) · [Data Flow](./data-flow.md) · [API Reference](./api-reference.md) · [Database Schema](./database-schema.md)
 
-## 1. High-Level Architecture
+This document describes the high-level architecture of the **DSA Sheet** platform, detailing system boundaries, technology tiers, caching behavior, and core architectural patterns.
 
-The DSA Sheet platform follows a decoupled client-server architecture:
-- **Frontend**: Single Page Application (SPA) built with React 18, Vite, TypeScript, and Tailwind CSS.
-- **Backend**: RESTful API server built on Node.js and Express 5.
-- **Database**: MongoDB Atlas managed via Mongoose ODM.
-- **Asset Storage**: Cloudflare R2 (S3-compatible) for standalone interactive HTML/JS visualizers.
-- **Third-Party Services**: Google Identity Services (OAuth 2.0) and Resend (transactional email).
+---
+
+## 1. Architectural Overview
+
+DSA Sheet uses a decoupled client-server architecture designed for low-latency catalog browsing, sandboxed algorithm visualization, and verifiable submission-based leaderboard scoring.
+
+| Tier | Runtime & Stack | Core Responsibility |
+| :--- | :--- | :--- |
+| **Presentation (`client/`)** | React 18, TypeScript, Vite 5, Tailwind CSS | SPA routing, CSS token theming, avatar cropping, iframe visualizer sandboxing, and admin workspace. |
+| **Application (`server/`)** | Node.js, Express 5 (CommonJS) | REST API handlers, JWT/RBAC middleware, rate limiting, external verification orchestration, and image optimization (`sharp`). |
+| **Persistence & Media** | MongoDB Atlas (Mongoose 9), Cloudflare R2 | Document storage, atomic progress records, TTL rate-limit buckets, HTML visualizer bundles, and CDN-backed `256×256` WebP avatars. |
+| **External Services** | Google Identity, Resend, LeetCode / GFG / Codeforces | OAuth 2.0 ID token validation, transactional reset emails, and opt-in submission verification. |
 
 ```mermaid
 graph TD
-    subgraph Client
-        UI["User Interface & Router"]
-        AuthContext["Auth & User State"]
-        VisFrame["Sandboxed Visualizer Frame"]
+    subgraph Client["Client Tier (React SPA)"]
+        UI["Pages and UI Components"]
+        AuthSync["utils/auth.ts and AUTH_STATE_EVENT"]
+        VisFrame["VisualizerFrame (Sandboxed Iframe)"]
         AdminView["Admin Control Center"]
     end
 
-    subgraph Server
-        Router["Express Router"]
-        AuthMid["Auth & RBAC Middleware"]
-        RateLimit["Rate Limiters"]
-        Cache["In-Memory Problem & Leaderboard Cache"]
+    subgraph Server["Application Tier (Express 5)"]
+        Router["Express Route Modules"]
+        Limiter["Rate Limiters (Memory and Mongo TTL)"]
+        AuthMid["auth, adminOnly, and externalApiKey"]
+        Cache["In-Memory Problem and Leaderboard Caches"]
+        VerSvc["ExternalVerificationService"]
+        ImgSvc["ProfilePictureProcessor and Storage"]
         AuditLogMid["Audit Logging Service"]
     end
 
-    subgraph Data
+    subgraph Storage["Data and Storage Tier"]
         Mongo["MongoDB Atlas"]
-        R2["Cloudflare R2 Bucket"]
+        R2["Cloudflare R2 Buckets"]
     end
 
-    subgraph External
-        Google["Google OAuth API"]
+    subgraph External["External Integrations"]
+        Google["Google Identity OAuth 2.0"]
         Resend["Resend Email API"]
+        Judges["LeetCode, GFG, and Codeforces"]
     end
 
     UI -->|"HTTPS / REST API"| Router
     AdminView -->|"Admin Endpoints"| Router
-    VisFrame -->|"Streams Content"| R2
+    UI --> AuthSync
+    VisFrame -->|"Stream HTML + CSP"| Router
 
-    Router --> RateLimit
-    RateLimit --> AuthMid
+    Router --> Limiter
+    Limiter --> AuthMid
     AuthMid --> Cache
     Cache --> Mongo
+    Router --> VerSvc
+    Router --> ImgSvc
     Router --> AuditLogMid
     AuditLogMid --> Mongo
+
     Router -->|"Verify ID Token"| Google
-    Router -->|"Dispatch Reset Email"| Resend
-    Router -->|"Upload / Delete Assets"| R2
+    Router -->|"Send Recovery Email"| Resend
+    VerSvc -->|"Feature-Flagged API Checks"| Judges
+    Router -->|"Visualizer Assets"| R2
+    ImgSvc -->|"Avatar WebP Objects"| R2
 ```
 
-## 2. Tier Breakdown
+---
+
+## 2. Layer Breakdown
 
 ### 2.1 Presentation Tier (`client/`)
-- **Technology**: React 18, TypeScript, Tailwind CSS, Lucide icons, Vite.
-- **State Management**: React Context (`AuthContext.tsx`) for global user state; local component state and `useMemo` for tabular search and filter indexing.
-- **Routing & Code Splitting**: `react-router-dom` with route guards (`AdminRoute.tsx`), route-level dynamic code splitting (`React.lazy` and `Suspense`), separating public landing, authenticated user portal, and role-gated admin views (`/admin`).
-- **Resilience**: `ErrorBoundary.tsx` wrapping main views to catch unexpected rendering exceptions without crashing the user session.
+
+- **Framework & Tooling**: React 18, TypeScript, Tailwind CSS 3 (`darkMode: 'class'`), Lucide icons (`lucide-react`), bundled by Vite 5.
+- **Session & Theme State**:
+  - `utils/auth.ts` manages JWT storage (`localStorage`) and cross-component session updates via `AUTH_STATE_EVENT` (without requiring reloads or extra context providers).
+  - `ThemeContext.tsx` and `ToastContext.tsx` provide light/dark CSS token synchronization and global toast notifications.
+- **Routing & Performance**: `react-router-dom` with `React.lazy`, `Suspense`, and `AdminRoute.tsx` enforces route-level code splitting and admin gating.
+- **Fault Isolation**: Top-level routes are wrapped by `ErrorBoundary.tsx` to catch unexpected rendering errors cleanly.
+- **Asset Sandboxing**: `VisualizerFrame.tsx` embeds standalone HTML visualizers inside sandboxed iframes (`allow-scripts allow-same-origin allow-forms allow-modals`) streamed with strict Content Security Policy headers.
 
 ### 2.2 Application Tier (`server/`)
-- **Technology**: Express 5.x on Node.js (CommonJS).
-- **Security Middleware**: `helmet`, `cors` (configured with strict whitelist), custom account lockout limiter, and JWT bearer token parser.
-- **Route Handlers**:
-  - `routes/auth.js`: Authentication, credential hashing, Google OAuth verification, password recovery.
-  - `routes/codingProfiles.js`: Linked coding platform connections, bio ownership challenges, and verified sync endpoints.
-  - `routes/problems.js`: Problem bank indexing, personal completion tracking, single-problem external verification, personal notes.
-  - `routes/topics.js`: Canonical topic listing and taxonomy.
-  - `routes/visualizers.js`: Visualizer metadata streaming and asset retrieval.
-  - `routes/daily.js`: Problem of the Day (POTD) scheduling and progression.
-  - `routes/admin.js`: Privileged CRUD operations, bulk management, and system auditing.
+
+- **Middleware Pipeline**: Incoming requests pass through `express.json()`, allowlist-enforced CORS (`utils/corsConfig.js`), and the sliding-window `globalRateLimiter`.
+- **Route Modules** mounted in `server/index.js`:
+
+| Mount Prefix | Module | Scope |
+| :--- | :--- | :--- |
+| `/api/health` | `server/index.js` | Lightweight deployment health check |
+| `/api/auth` | `routes/auth.js` | Local signup/login, Google OAuth, password recovery, user profiles, leaderboard, and Stats API |
+| `/api/users` | `routes/users.js` | Authenticated WebP profile picture upload (`PUT`) and removal (`DELETE`) |
+| `/api/coding-profiles` | `routes/codingProfiles.js` | Linked LeetCode/GFG/Codeforces connections and bio ownership challenges |
+| `/api/problems` | `routes/problems.js` | Problem catalog, POTD resolution, single-problem verification, personal progress sync, notes, and revisions |
+| `/api/topics` | `routes/topics.js` | Public active topic catalog ordered by display index |
+| `/api/visualizers` | `routes/visualizers.js` | 3-pillar visualizer catalog, categories, stats, and sandboxed HTML streaming |
+| `/api/admin` | `routes/admin.js` | Privileged CRUD, leaderboard settings, verification controls, R2 uploads, and audit logs |
 
 ### 2.3 Data & Storage Tier
-- **MongoDB Atlas**: Document store holding users, problems, topics, visualizer metadata, daily challenge records, and audit logs.
-- **In-Memory Cache**: Low-latency cache inside `server/routes/problems.js` and `server/routes/leaderboard.js` to serve high-volume reads without querying MongoDB on every request.
-- **Cloudflare R2**: Object storage for interactive HTML visualizer bundles (`.html`), accessed via presigned URLs or public asset CDN.
+
+- **MongoDB Atlas**: Primary data store across 15 Mongoose collections covering users, curriculum content, verification evidence, operational settings, TTL rate-limit buckets, and retry queues.
+- **In-Memory Caching**:
+  - `utils/problemCache.js` caches non-deleted catalog queries.
+  - `utils/leaderboardCache.js` caches computed rankings using admin-configurable TTL duration (`Settings`).
+- **Cloudflare R2**: Zero-egress S3-compatible storage holding standalone interactive HTML visualizer bundles (`R2_BUCKET_NAME`) and `256×256` WebP user profile pictures (`R2_AVATARS_BUCKET_NAME` served via `R2_PUBLIC_URL` CDN).
+
+---
 
 ## 3. Core Architectural Patterns
 
-1. **In-Memory Cache with Explicit Invalidation**:
-   - High-throughput public endpoints (`/api/problems`, `/api/leaderboard`) utilize in-memory caches.
-   - Any write mutation (Admin problem update, topic creation, solution submission) immediately triggers cache clearing functions (`clearProblemsCache()`, `clearLeaderboardCache()`).
+### 3.1 Explicit Cache Invalidation
 
-2. **Soft Deletion Paradigm**:
-   - Critical entities (`Problem`, `Topic`, `Visualizer`) implement `isDeleted: Boolean` and `deletedAt: Date`.
-   - Admin UI provides toggles for "Live" vs "Deleted" and allows instant restoration without data loss.
+High-traffic read endpoints (`/api/problems/all`, `/api/auth/leaderboard`) serve cached payloads from memory. Any mutation immediately purges stale caches:
 
-3. **Canonical Taxonomy Normalization**:
-   - The helper `getCanonicalTopicSlug` ensures topic identifiers remain uniform between frontend routes, database queries, and URL slugs (e.g., standardizing `basics` and `basic`).
+- Admin problem create, update, reorder, delete, or restore calls `clearProblemsCache()`.
+- User signups, problem verifications, avatar updates, account disconnections, and admin leaderboard updates call `clearLeaderboardCache()`.
 
-4. **Progressive Level Formula**:
-   - User level progression is computed deterministically from verified solved count:
+### 3.2 Soft Deletion Lifecycle
+
+Curriculum entities (`Problem`, `Topic`, `Visualizer`) use non-destructive soft deletes (`isDeleted: true`, `deletedAt: Date`). Public queries automatically exclude soft-deleted documents, while the Admin Control Center can filter deleted items and restore them without losing references or audit history.
+
+### 3.3 Canonical Slug Normalization
+
+Both `client/src/utils/topics.ts` and `server/utils/topics.js` expose `getCanonicalTopicSlug()` to map singular/plural aliases consistently (for example, normalizing `basic` and `basics` to the same canonical slug across URL routes and database filters).
+
+### 3.4 Verified-Only Leaderboard Eligibility & Progressive Level
+
+Competitive rankings intentionally decouple **personal learning progress** from **leaderboard credit**:
+
+```mermaid
+flowchart LR
+    Action["User Completes Problem"] --> Check{"LeetCode, GFG, or Codeforces?"}
+    Check -->|"No (Other Judge)"| Manual["POST /api/problems/sync -> SELF_REPORTED"]
+    Check -->|"Yes"| Verify["POST /api/problems/:id/verify"]
+    Verify --> Eligible{"Solved <= 24h & Ownership Verified?"}
+    Eligible -->|"Yes"| Verified["UserProblemProgress = VERIFIED + Evidence"]
+    Eligible -->|"No"| Keep["Personal State Unchanged (Returns Error Code)"]
+    Manual --> Personal["Updates Personal Progress Only"]
+    Verified --> Board["Counts Toward Verified Leaderboard Score"]
+```
+
+- Manually toggling non-verified problems updates personal `User.solvedProblems` without inflating leaderboard rank.
+- Attempting to tick unverified LeetCode, GeeksforGeeks, or Codeforces problems on `POST /api/problems/sync` is blocked with `403 VERIFICATION_REQUIRED`.
+- Unticking a verified problem resets `leaderboardEligible` and records submission IDs in `resetSubmissionIds` so re-ticking requires a fresh solve within the configured acceptance window.
+- User level progression is calculated deterministically from verified solved counts:
 
 $$
 \text{Level} = \lfloor\sqrt{\text{totalSolved} \times 0.45}\rfloor + 1
 $$
 
-5. **Verified-Only Leaderboard Eligibility**:
-   - Manual problem completion toggles (`POST /api/problems/sync`) track personal progress (`SELF_REPORTED`) without modifying competitive rankings.
-   - Leaderboard scores, streaks, weekly/monthly metrics, and levels are aggregated exclusively from canonically verified `UserProblemProgress` records (`leaderboardEligible: true && verificationStatus === 'VERIFIED'`) backed by `ProblemVerificationEvidence`.
-
+> [!IMPORTANT]
+> The backend (`leaderboardService.js` and `ExternalVerificationService.js`) is the sole authority for verification state, eligibility, and ranking calculations. Client UI badges are strictly derived from server payloads.

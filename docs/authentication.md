@@ -1,97 +1,124 @@
 # Authentication & Authorization
 
-This document details the security architecture, authentication lifecycle, Role-Based Access Control (RBAC), and session revocation mechanisms implemented in the platform.
+> **Related Docs:** [Architecture](./architecture.md) · [Data Flow](./data-flow.md) · [API Reference](./api-reference.md) · [Database Schema](./database-schema.md)
+
+This document describes the authentication flows, JWT session format, token revocation safeguards, brute-force lockouts, and Role-Based Access Control (RBAC) enforced across **DSA Sheet**.
 
 ---
 
 ## 1. Authentication Mechanisms
 
 ### 1.1 Local Email & Password
-- **Registration**: Accepts `username`, `email`, and `password`. The password must meet minimum length requirements and is hashed using `bcryptjs` with 10 salt rounds before storage.
-- **Login**: Compares incoming plaintext password against the stored bcrypt hash.
-- **Brute-Force Protection & Account Lockout**:
-  - Failed authentication attempts increment `failedLoginAttempts`.
-  - Reaching 5 consecutive failures triggers an account lockout: `lockUntil` is set to 15 minutes into the future.
-  - While locked, all login attempts are rejected with `429 Too Many Requests` or `401 Unauthorized` lockout notices.
-  - A successful login resets `failedLoginAttempts = 0` and clears `lockUntil`.
+
+| Control | Implementation Detail | Source |
+| :--- | :--- | :--- |
+| **Registration** | Validates handle (`3–24` chars, `[a-zA-Z0-9_-]`), checks uniqueness case-insensitively, requires password `>= 8` characters | `routes/auth.js` (`POST /signup`) |
+| **Password Hashing** | `bcryptjs` with **10 salt rounds**; plaintext passwords are never logged or returned | `routes/auth.js` |
+| **Account Lockout** | **5** consecutive invalid logins trigger a **15-minute** lock (`lockUntil`); cleared upon successful login or password reset | `routes/auth.js` (`POST /login`) |
+| **Rate Limiting** | `authRateLimiter` allows **20 requests / 15 minutes per IP** across login, signup, OAuth, verification, and reset endpoints | `utils/rateLimiter.js` |
 
 ### 1.2 Google OAuth 2.0
-- **Client Flow**: Uses Google Identity Services (`@react-oauth/google` or Google One-Tap). The browser receives a signed credential (ID Token) from Google.
-- **Server Verification**: The backend verifies the cryptographic signature of the ID token using `google-auth-library` and the configured `GOOGLE_CLIENT_ID`.
-- **Account Association**:
-  - If a user with the Google account's email already exists, their account is linked (`googleId` and `authProvider: 'google'`).
-  - If no account exists, a new user is automatically provisioned without requiring a manual password.
+
+1. The frontend triggers `@react-oauth/google` and submits Google's signed ID token (`{ token }`) to `POST /api/auth/google`.
+2. The backend validates the signature and audience against `GOOGLE_CLIENT_ID` via `google-auth-library`.
+3. If `ENFORCE_EMAIL_VERIFICATION=true`, unverified Google emails are rejected (`403`).
+4. **Account Linking & Provisioning**:
+   - Existing account matched by `email`: links `googleId`, sets `emailVerified = true`, and populates `avatarUrl` only if previously empty (**never overwrites custom `profilePicture`**).
+   - New user: provisions an account with a collision-free unique handle (`generateUniqueUsername`), `authProvider: 'google'`, and Google `avatarUrl`.
 
 ---
 
-## 2. Token Lifecycle & Session Management
+## 2. JWT Session Lifecycle & Revocation
 
-- **Format**: Standard JSON Web Tokens (JWT) signed with `HS256` using the server environment secret `JWT_SECRET`.
-- **Payload**:
-  ```json
-  {
-    "id": "60d0fe4f5311236168a109ca",
-    "role": "user",
-    "iat": 1714489200,
-    "exp": 1715094000
-  }
-  ```
-- **Client Storage**: Stored in `localStorage` as `token` and transmitted on authenticated requests via the HTTP header:
-  ```http
-  Authorization: Bearer <jwt_token>
-  ```
-- **Global & Per-User Revocation**:
-  - `User.tokenVersion`: When incremented (e.g., on password reset or manual session kill), any token issued under an older version is immediately rejected by `middleware/auth.js`.
-  - `User.tokensInvalidBefore`: Rejects any token whose issuance time (`iat`) predates this timestamp.
+Sessions use `HS256`-signed JSON Web Tokens signed with `JWT_SECRET` (`expiresIn: '7d'`).
+
+### Token Payload & Headers
+
+```json
+{
+  "userId": "60d0fe4f5311236168a109ca",
+  "tokenVersion": 0,
+  "iat": 1766700000,
+  "exp": 1767304800
+}
+```
+
+The backend middleware ([`server/middleware/auth.js`](../server/middleware/auth.js)) accepts the JWT from either request header:
+
+```http
+Authorization: Bearer <jwt_token>
+x-auth-token: <jwt_token>
+```
+
+> [!IMPORTANT]
+> Authenticated sessions persist in `localStorage` (`token` and `user`) managed by [`client/src/utils/auth.ts`](../client/src/utils/auth.ts), which dispatches `AUTH_STATE_EVENT` whenever login state, handles, or avatars change.
+
+### Instant Session Invalidation
+
+Every protected request checks two server-side revocation guards on the `User` document before calling `next()`:
+
+- **`tokenVersion`**: Bumped on sensitive state changes (such as completing a password reset). Any JWT whose embedded `tokenVersion` is older immediately fails with `401`.
+- **`tokensInvalidBefore`**: Timestamp barrier rejecting any token whose `iat` precedes the barrier timestamp.
 
 ---
 
 ## 3. Role-Based Access Control (RBAC)
 
-The platform defines the following user roles in `models/User.js`:
+| Role | Access Scope | Enforcement |
+| :--- | :--- | :--- |
+| **`user`** (default) | Browse curriculum topics and visualizers, save notes/revisions, toggle personal solves, connect external coding handles, verify submissions, upload profile pictures, view leaderboard | `middleware/auth.js` |
+| **`admin`** | Full platform control: manage topics, problems, visualizers & R2 uploads, edit verification flags/mappings, configure leaderboard rules, manage users, inspect audit logs | `middleware/auth.js` + `middleware/admin.js` |
 
-| Role | Permissions |
-| :--- | :--- |
-| `user` | Standard student access: browse topics, view visualizers, mark problems solved, add personal notes, view leaderboard, access POTD. |
-| `admin` | Full administrative control: manage problems, topics, visualizer deployments, view audit logs, adjust leaderboard settings, and manage user roles. |
+### Admin Protection Rules
 
-### Middleware Verification
-- **`middleware/auth.js`**: Decodes Bearer JWT, confirms user exists, checks `isActive === true`, verifies account is not locked, and attaches `req.user` to the Express request context.
-- **`middleware/admin.js`**: Enforces that `req.user.role === 'admin'`. Rejects unprivileged users with `403 Forbidden`.
+- New accounts matching `ADMIN_EMAILS` (comma-separated in `server/.env`) receive `admin` role upon signup via `getRoleForEmail()`.
+- `adminOnly` rejects inactive or non-admin users with `403 Forbidden`.
+- Admins cannot demote or disable their own active admin account from the User Management panel (`AdminUsersTab.tsx` / `PATCH /api/admin/users/:userId`).
 
 ---
 
-## 4. Password Recovery Flow
+## 4. Password Recovery & Email Verification Flows
+
+Both flows generate cryptographically random tokens (`crypto.randomBytes(32).toString('hex')`) and store only their **SHA-256 hash** (`hashToken()`) in MongoDB.
+
+| Flow | Endpoint | Stored Hash Field | TTL Window |
+| :--- | :--- | :--- | :--- |
+| **Password Reset** | `POST /api/auth/request-password-reset` -> `/reset-password/:token` | `passwordResetToken` | **15 minutes** |
+| **Email Verification** | `POST /api/auth/request-email-verification` -> `/verify-email` | `emailVerificationToken` | **30 minutes** |
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor User
-    participant React as React Client
+    participant Client as React Client
     participant API as Express API
     participant DB as MongoDB Atlas
-    participant Resend as Resend Email Service
+    participant Resend as Resend Email API
 
-    User->>React: Enters registered email
-    React->>API: POST /api/auth/request-password-reset (email)
-    API->>DB: Query user by email
-    alt User Not Found
-        API-->>React: 200 OK (Generic success message to prevent user enumeration)
-    else User Exists
-        API->>API: Generate crypto.randomBytes(32).toString('hex')
-        API->>API: Compute SHA-256 hash of token
-        API->>DB: Store hashed token & expiry (Date.now() + 3600000)
-        API->>Resend: Send reset email with unhashed token in link
-        API-->>React: 200 OK (Reset link sent)
+    User->>Client: Submits registered email on Forgot Password
+    Client->>API: POST /api/auth/request-password-reset (email)
+    API->>DB: Lookup User by email
+    alt Email Not Registered
+        API-->>Client: 200 OK (Generic confirmation to prevent enumeration)
+    else Email Found
+        API->>API: Generate 32-byte random token & SHA-256 hash
+        API->>DB: Store passwordResetToken hash & expiry (now + 15m)
+        API--)Resend: Async dispatch email containing plain token link
+        API-->>Client: 200 OK (Generic confirmation)
     end
 
-    User->>React: Clicks reset link in email (/reset-password/:token)
-    User->>React: Enters new password
-    React->>API: POST /api/auth/reset-password/:token (password)
-    API->>API: Compute SHA-256 hash of parameter token
-    API->>DB: Find user with matching hash and passwordResetExpires > now()
-    API->>API: Hash new password with bcrypt
-    API->>DB: Update password, clear reset fields, increment tokenVersion
-    API-->>React: 200 OK (Password updated successfully)
+    User->>Client: Opens /reset-password/:token and sets newPassword (>= 8 chars)
+    Client->>API: POST /api/auth/reset-password/:token (newPassword)
+    API->>API: Compute SHA-256(token)
+    API->>DB: Match passwordResetToken & passwordResetExpires > now()
+    alt Invalid or Expired Token
+        API-->>Client: 400 Reset token is invalid or has expired
+    else Valid Token
+        API->>API: Hash newPassword with bcrypt (10 rounds)
+        API->>DB: Clear reset fields, increment tokenVersion, set tokensInvalidBefore, reset lockout
+        API-->>Client: 200 OK (Password reset successful)
+    end
 ```
 
+> [!CAUTION]
+> Always store and query hashed verification/reset tokens (`hashToken(rawToken)`), never plaintext tokens. In `NODE_ENV=production`, email verification tokens are never echoed in API JSON responses.
