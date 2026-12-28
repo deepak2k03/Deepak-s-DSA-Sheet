@@ -19,10 +19,12 @@ import {
   ArrowRight,
   Pencil,
   Check,
+  History,
 } from 'lucide-react';
 import AnimatedBackground from '../components/AnimatedBackground';
 import { CodingProfilesCard } from '../components/CodingProfilesCard';
 import { ProfilePictureCropModal } from '../components/ProfilePictureCropModal';
+import { RecentSubmissionsModal } from '../components/RecentSubmissionsModal';
 import { UserAvatar } from '../components/UserAvatar';
 import Footer from '../components/Footer';
 import { apiUrl } from '../config';
@@ -113,6 +115,7 @@ const ProfilePage: React.FC = () => {
   const [cropImageSrc, setCropImageSrc] = useState<string | null>(null);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [cropModalError, setCropModalError] = useState<string | null>(null);
+  const [isSubmissionsModalOpen, setIsSubmissionsModalOpen] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -205,6 +208,10 @@ const ProfilePage: React.FC = () => {
   useEffect(() => {
     setProblemPage(1);
   }, [selectedTopicSlug, problemSearch, difficultyFilter]);
+
+  useEffect(() => {
+    setIsSubmissionsModalOpen(false);
+  }, [paramUsername]);
 
   useEffect(() => {
     if (!isEditingUsername || !user) return;
@@ -702,7 +709,15 @@ const ProfilePage: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex items-center gap-2 self-start sm:self-center">
+            <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+              <button
+                type="button"
+                onClick={() => setIsSubmissionsModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-base)] px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition shadow-xs"
+              >
+                <History size={14} className="text-emerald-500" />
+                <span>Recent Submissions</span>
+              </button>
               <Link
                 to="/leaderboard"
                 className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-base)] px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition shadow-xs"
@@ -817,6 +832,14 @@ const ProfilePage: React.FC = () => {
                     <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 py-1 text-xs font-semibold text-[var(--text-primary)]">
                       {heatmapData.totalSubmissions} submissions · {heatmapData.activeDays} active days
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsSubmissionsModalOpen(true)}
+                      className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-default)] bg-[var(--bg-base)] px-2.5 py-1 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] transition"
+                    >
+                      <History size={12} className="text-emerald-500" />
+                      <span>History</span>
+                    </button>
                     {heatmapData.availableYears.length > 1 && (
                       <select
                         aria-label="Select activity year"
@@ -1423,6 +1446,12 @@ const ProfilePage: React.FC = () => {
         error={cropModalError}
         onCancel={closeCropModal}
         onSave={handleSaveCroppedAvatar}
+      />
+      <RecentSubmissionsModal
+        username={user.username}
+        isOpen={isSubmissionsModalOpen}
+        onClose={() => setIsSubmissionsModalOpen(false)}
+        userPreview={user}
       />
     </div>
   );

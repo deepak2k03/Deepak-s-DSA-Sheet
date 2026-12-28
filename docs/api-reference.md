@@ -58,6 +58,7 @@ This reference specifies all REST endpoints exposed by the **DSA Sheet** Express
 | `GET` | `/api/auth/leaderboard` | Public | Return ranked learners (verified-only scores), top-3 podium, summary metrics, and sanitized avatars. |
 | `GET` | `/api/auth/stats/:username` | API Key | Return difficulty-wise solved/total counts guarded by `x-api-key: <CAREERQUANT_API_KEY>` & strict CORS. |
 | `GET` | `/api/auth/profile/:username` | Public | Return sanitized public profile and topic-wise solved breakdown for a learner. |
+| `GET` | `/api/auth/profile/:username/submissions` | Public | Return reverse-chronological submission history (`?page=1&limit=10`, max `50`) enriched with problem, topic, verification provenance, and pagination metadata. |
 
 <details>
 <summary>Example: Auth Session Response & Stats API Payload</summary>

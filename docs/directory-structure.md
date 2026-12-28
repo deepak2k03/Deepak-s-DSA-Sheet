@@ -46,9 +46,11 @@ DSA Sheet/
 │   │   │   ├── Header.tsx                    # Sticky responsive navigation and user menu
 │   │   │   ├── HomePage.tsx                  # Landing page hero, capability chips, live stats
 │   │   │   ├── ProfilePictureCropModal.tsx   # react-easy-crop 1:1 circular avatar cropper
+│   │   │   ├── RecentSubmissionsModal.tsx    # Portal modal displaying 10-per-page paginated submissions
+│   │   │   ├── RecentSubmissionsView.tsx     # Shared paginated submission list & controls
 │   │   │   ├── ThemeToggle.tsx               # Light/dark theme switcher
 │   │   │   ├── UserAvatar.tsx                # Priority-based avatar with initials fallback
-│   │   │   ├── UserSolvedProblemsModal.tsx   # Learner topic-wise solved modal on leaderboard
+│   │   │   ├── UserSolvedProblemsModal.tsx   # Learner topic-wise solved & recent submissions modal
 │   │   │   └── VisualizerFrame.tsx           # Sandboxed iframe viewer with fullscreen controls
 │   │   ├── contexts/
 │   │   │   ├── ThemeContext.tsx              # Theme persistence and .dark class toggle
@@ -150,7 +152,7 @@ DSA Sheet/
 │   │   │       └── LeetCodeVerificationAdapter.js
 │   │   ├── profilePictureProcessor.js        # Magic-byte validation & Sharp 256x256 WebP encoder
 │   │   └── profilePictureStorage.js          # R2 avatar CRUD & PendingR2Deletion retry worker
-│   ├── tests/                                # 17 server test suites (node --test)
+│   ├── tests/                                # 18 server test suites (node --test)
 │   ├── utils/                                # Caches, rate limiters, mappers, miscellanea
 │   ├── .env.example                          # Complete server env variable template
 │   ├── AGENTS.md                             # Server-specific development rules
@@ -174,6 +176,7 @@ DSA Sheet/
 | **Client** | `imageCrop.ts` | Pre-upload file validation (`<= 5 MB`, magic bytes) and Canvas WebP compression |
 | **Client** | `platformProfiles.ts` | Metadata, handle normalization, and platform name resolution across 10+ sites |
 | **Client** | `profilePictureApi.ts` | Multipart avatar upload (`PUT`) and delete (`DELETE`) wrappers |
+| **Client** | `submissionHistory.ts` / `submissionHistoryApi.ts` | Relative/exact submission time formatting, compact page tokens, and paginated submission fetch client |
 | **Client** | `topics.ts` / `topicApi.ts` | Canonical topic slug normalization and public catalog fetch |
 | **Client** | `username.ts` / `usernameApi.ts` | Handle validation (`3–24` chars) and live availability lookup |
 | **Client** | `verification.ts` | UI state resolution (`NOT_SOLVED`, `SELF_REPORTED`, `VERIFIED`, `PENDING`, `UNAVAILABLE`) |
@@ -186,6 +189,7 @@ DSA Sheet/
 | **Server** | `problemCache.js` | In-memory cache for active catalog reads |
 | **Server** | `profilePictureRateLimiter.js` | MongoDB TTL-backed per-user/IP avatar upload rate limiter |
 | **Server** | `rateLimiter.js` | Sliding-window in-memory global and auth rate limiters |
+| **Server** | `submissionHistory.js` | Reverse-chronological submission enrichment and 10-per-page pagination builder |
 | **Server** | `tokenSecurity.js` | `crypto.randomBytes(32)` generation and SHA-256 `hashToken()` |
 | **Server** | `topics.js`, `username.js`, `userAccess.js`, `userStats.js` | Canonical topic normalization, handle generation, response sanitization, difficulty stats |
 | **Server** | `verificationConfig.js`, `verificationTokens.js` | Provider feature flags (`LEETCODE`, `GFG`, `CODEFORCES`) and `CQ-VERIFY` token helpers |

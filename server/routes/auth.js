@@ -7,6 +7,7 @@ const User = require('../models/User');
 const Problem = require('../models/Problem');
 const Topic = require('../models/Topic');
 const UserProblemProgress = require('../models/UserProblemProgress');
+const ProblemVerificationEvidence = require('../models/ProblemVerificationEvidence');
 const CodingPlatformConnection = require('../models/CodingPlatformConnection');
 const { ExternalVerificationService } = require('../services/verification/ExternalVerificationService');
 const auth = require('../middleware/auth');
@@ -25,6 +26,11 @@ const {
   calculateStreaks,
 } = require('../utils/leaderboardService');
 const { getCanonicalTopicSlug } = require('../utils/topics');
+const {
+  parseSubmissionPaging,
+  buildSubmissionHistoryEntries,
+  paginateSubmissions,
+} = require('../utils/submissionHistory');
 const { createPlainToken, hashToken } = require('../utils/tokenSecurity');
 const { getCachedProblems, setCachedProblems } = require('../utils/problemCache');
 const { buildUserSolveStats } = require('../utils/userStats');
@@ -60,6 +66,33 @@ const fetchUserProgressDocsSafely = async (userId) => {
     )
     .lean();
 };
+
+const fetchUserEvidenceDocsSafely = async (userId) => {
+  if (!userId) return [];
+  if (
+    mongoose.connection.readyState !== 1 &&
+    ProblemVerificationEvidence.find === mongoose.Model.find
+  ) {
+    return [];
+  }
+  return ProblemVerificationEvidence.find({
+    userId,
+    eligibilityStatus: 'ELIGIBLE',
+  })
+    .select('problemId platform externalSolvedAt verifiedAt eligibilityStatus')
+    .lean();
+};
+
+const findPublicUserByUsername = (rawUsername, selectFields) =>
+  User.findOne({
+    $or: [
+      { usernameLower: rawUsername.toLowerCase() },
+      { username: { $regex: new RegExp(`^${escapeRegex(rawUsername)}$`, 'i') } },
+    ],
+    isActive: { $ne: false },
+  })
+    .select(selectFields)
+    .lean();
 
 const MAX_FAILED_LOGINS = 5;
 const LOCK_TIME_MS = 15 * 60 * 1000;
@@ -697,15 +730,10 @@ router.get('/profile/:username', async (req, res) => {
       return res.status(400).json({ msg: 'Username is required' });
     }
 
-    const user = await User.findOne({
-      $or: [
-        { usernameLower: rawUsername.toLowerCase() },
-        { username: { $regex: new RegExp(`^${escapeRegex(rawUsername)}$`, 'i') } },
-      ],
-      isActive: { $ne: false },
-    })
-      .select('_id username displayName avatarUrl profilePicture.url profilePicture.updatedAt platformProfiles solvedProblems solvedHistory createdAt role')
-      .lean();
+    const user = await findPublicUserByUsername(
+      rawUsername,
+      '_id username displayName avatarUrl profilePicture.url profilePicture.updatedAt platformProfiles solvedProblems solvedHistory createdAt role',
+    );
 
     if (!user) {
       return res.status(404).json({ msg: 'User not found' });
@@ -850,6 +878,73 @@ router.get('/profile/:username', async (req, res) => {
     });
   } catch (err) {
     console.error('User profile route error:', err.message);
+    return res.status(500).json({ msg: 'Server Error' });
+  }
+});
+
+router.get('/profile/:username/submissions', async (req, res) => {
+  try {
+    const rawUsername = (req.params.username || '').trim();
+    if (!rawUsername) {
+      return res.status(400).json({ msg: 'Username is required' });
+    }
+
+    const user = await findPublicUserByUsername(
+      rawUsername,
+      '_id username displayName avatarUrl profilePicture.url profilePicture.updatedAt solvedProblems solvedHistory',
+    );
+
+    if (!user) {
+      return res.status(404).json({ msg: 'User not found' });
+    }
+
+    const { page, limit } = parseSubmissionPaging(req.query);
+    const solvedNumIds = Array.from(
+      new Set(
+        (Array.isArray(user.solvedProblems) ? user.solvedProblems : [])
+          .map(Number)
+          .filter((n) => Number.isInteger(n) && n > 0),
+      ),
+    );
+
+    const [solvedProblemsDocs, topics, progressDocs, evidenceDocs] = await Promise.all([
+      solvedNumIds.length > 0
+        ? Problem.find({
+            id: { $in: solvedNumIds },
+            isDeleted: { $ne: true },
+          })
+            .select(
+              'id title difficulty topic link solutionLink tutorialLink videoSolutionUrl visualizerSlug hasVisualizer order',
+            )
+            .lean()
+        : Promise.resolve([]),
+      Topic.find({ isActive: true, isDeleted: { $ne: true } })
+        .select('name slug')
+        .lean(),
+      fetchUserProgressDocsSafely(user._id),
+      fetchUserEvidenceDocsSafely(user._id),
+    ]);
+
+    const entries = buildSubmissionHistoryEntries({
+      user,
+      problems: solvedProblemsDocs,
+      topics,
+      progressDocs,
+      evidenceDocs,
+    });
+
+    const paginated = paginateSubmissions(entries, page, limit);
+
+    return res.json({
+      user: {
+        username: user.username,
+        displayName: user.displayName || '',
+        ...sanitizePublicAvatarFields(user),
+      },
+      ...paginated,
+    });
+  } catch (err) {
+    console.error('User submission history route error:', err.message);
     return res.status(500).json({ msg: 'Server Error' });
   }
 });

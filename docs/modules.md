@@ -30,13 +30,14 @@ This document breaks down the functional responsibilities of each frontend page,
 | **`VisualizersPage.tsx`** | 3-pillar visualizer browser (`Algorithms`, `Data Structures`, `Sheet Problems`) with URL-synced query parameters, `/` search shortcut, difficulty toggle, grid/list switch, and pagination. |
 | **`VisualizerDetailPage.tsx`** | Side-by-side studio embedding `VisualizerFrame` alongside tabbed metadata (`Overview`, `Operations`, `Related`), plus Coming Soon fallback for unpublished drafts. |
 | **`LeaderboardPage.tsx`** | Competitive rankings built exclusively from verified problem completions, displaying top-3 ribbon medal podium cards, search, `All Time` / `This Week` / `This Month` period filters, policy notice, and `UserSolvedProblemsModal`. |
-| **`ProfilePage.tsx`** | Personal (`/profile`) and public (`/profile/:username`) profile workspace featuring `UserAvatar` upload/crop controls, inline `@username` handle editor, `CodingProfilesCard`, solved/verified difficulty breakdown, month-by-month 12-month activity heatmap with year selector, and dual-pane solved problem explorer. |
+| **`ProfilePage.tsx`** | Personal (`/profile`) and public (`/profile/:username`) profile workspace featuring `UserAvatar` upload/crop controls, inline `@username` handle editor, `RecentSubmissionsModal` trigger (`Recent Submissions`), `CodingProfilesCard`, solved/verified difficulty breakdown, month-by-month 12-month activity heatmap with year selector, and dual-pane solved problem explorer. |
 | **`LoginPage.tsx`, `RegisterPage.tsx`, `ForgotPasswordPage.tsx`, `ResetPasswordPage.tsx`** | Email/password forms, live `@username` availability feedback on registration, password visibility toggles, and Google Identity OAuth sign-in. |
 | **`SupportCreatorPage.tsx`** | Direct UPI QR display and one-click copyable UPI ID. |
 
 ### 1.3 Key Shared Components
 
 - **`UserAvatar.tsx` & `ProfilePictureCropModal.tsx`**: Enforces avatar display priority (`profilePicture.url` → OAuth `avatarUrl` → deterministic initials fallback with broken-image recovery and lazy loading) paired with `react-easy-crop` 1:1 circular cropping and `imageCrop.ts` Canvas WebP compression.
+- **`RecentSubmissionsModal.tsx` & `RecentSubmissionsView.tsx`**: Shared portal modal and view fetching `GET /api/auth/profile/:username/submissions` in pages of 10 submissions with alternating striped rows, clickable problem links, relative timestamps with hover full-date tooltips, and session page caching. Used on `ProfilePage` and as a toggleable tab in `UserSolvedProblemsModal`.
 - **`CodingProfilesCard.tsx`**: Manages 10 external coding handles (`LeetCode`, `CodeStudio`, `GeeksForGeeks`, `InterviewBit`, `CodeChef`, `CodeForces`, `HackerRank`, `HackerEarth`, `AtCoder`, `AlgoMaster`) plus ownership verification challenges (`CQ-VERIFY` bio tokens) for LeetCode, GFG, and Codeforces. Note: does not provide bulk submission sync controls—each problem is verified individually on its topic page.
 - **`VisualizerFrame.tsx`**: Isolates interactive HTML animations inside a sandboxed iframe with loading spinner, error fallback, auto-fit scaling, reload button, and fullscreen toggle.
 
@@ -63,7 +64,7 @@ This document breaks down the functional responsibilities of each frontend page,
 
 | Module | Base Path | Responsibilities |
 | :--- | :--- | :--- |
-| **`auth.js`** | `/api/auth` | Registration, login, brute-force lockout, Google OAuth, email verification, password resets, handle checks/updates, platform profile saves, public profiles, CareerQuant Stats API, and cached leaderboard queries. |
+| **`auth.js`** | `/api/auth` | Registration, login, brute-force lockout, Google OAuth, email verification, password resets, handle checks/updates, platform profile saves, public profiles, paginated submission history (`/profile/:username/submissions`), CareerQuant Stats API, and cached leaderboard queries. |
 | **`users.js`** | `/api/users` | Authenticated `PUT /me/profile-picture` (multipart upload → Sharp WebP → R2 → atomic swap) and `DELETE /me/profile-picture`. |
 | **`codingProfiles.js`** | `/api/coding-profiles` | Links coding accounts, issues CSPRNG `CQ-VERIFY` bio tokens, triggers adapter/manual ownership verification, and handles disconnection with eligibility suspension. |
 | **`problems.js`** | `/api/problems` | Cached catalog reads, topic lookups, POTD retrieval/auto-selection, single-problem external verification, personal solve toggles, revision bookmarks, and problem notes. |

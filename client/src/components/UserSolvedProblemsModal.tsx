@@ -17,10 +17,12 @@ import {
   Layers,
   ArrowRight,
   ShieldCheck,
+  History,
 } from 'lucide-react';
 import { apiUrl } from '../config';
 import { getStoredUser, type ProfilePictureInfo } from '../utils/auth';
 import { UserAvatar } from './UserAvatar';
+import { RecentSubmissionsView } from './RecentSubmissionsView';
 
 export interface SolvedProblemItem {
   id: number;
@@ -96,6 +98,7 @@ export const UserSolvedProblemsModal: React.FC<UserSolvedProblemsModalProps> = (
   const [search, setSearch] = useState('');
   const [difficultyFilter, setDifficultyFilter] = useState<'All' | 'Easy' | 'Medium' | 'Hard'>('All');
   const [expandedTopics, setExpandedTopics] = useState<Set<string>>(new Set());
+  const [activeTab, setActiveTab] = useState<'curriculum' | 'submissions'>('curriculum');
 
   const currentUser = getStoredUser();
   const isSelf = currentUser && username && currentUser.username.toLowerCase() === username.toLowerCase();
@@ -107,8 +110,10 @@ export const UserSolvedProblemsModal: React.FC<UserSolvedProblemsModalProps> = (
       setError(null);
       setSearch('');
       setDifficultyFilter('All');
+      setActiveTab('curriculum');
       return;
     }
+    setActiveTab('curriculum');
 
     let isMounted = true;
     const fetchProfile = async () => {
@@ -368,6 +373,57 @@ export const UserSolvedProblemsModal: React.FC<UserSolvedProblemsModalProps> = (
         {/* Success Content */}
         {!loading && !error && data && (
           <>
+            {/* View Switcher Bar */}
+            <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/60 px-4 py-2 sm:px-6 flex items-center justify-between gap-2 flex-wrap">
+              <div
+                className="inline-flex items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-base)] p-0.5 text-xs font-semibold"
+                role="tablist"
+                aria-label="Profile modal views"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'curriculum'}
+                  onClick={() => setActiveTab('curriculum')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 transition ${
+                    activeTab === 'curriculum'
+                      ? 'bg-[var(--text-primary)] text-[var(--text-inverted)] shadow-xs'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <BookOpen size={13} />
+                  <span>Solved Curriculum</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'submissions'}
+                  onClick={() => setActiveTab('submissions')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 transition ${
+                    activeTab === 'submissions'
+                      ? 'bg-[var(--text-primary)] text-[var(--text-inverted)] shadow-xs'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <History size={13} />
+                  <span>Recent Submissions</span>
+                </button>
+              </div>
+
+              <span className="text-[11px] text-[var(--text-muted)]">
+                {activeTab === 'submissions' ? 'Recent 10 per page' : `${data.solvedCount} total solved`}
+              </span>
+            </div>
+
+            {activeTab === 'submissions' ? (
+              <RecentSubmissionsView
+                username={username}
+                active={isOpen && activeTab === 'submissions'}
+                onNavigateClose={onClose}
+                listMaxHeightClass="max-h-[54vh]"
+              />
+            ) : (
+            <>
             {/* Filter Controls Row */}
             <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 sm:px-6 sm:py-3.5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
               {/* Search Box */}
@@ -627,6 +683,8 @@ export const UserSolvedProblemsModal: React.FC<UserSolvedProblemsModalProps> = (
                 </>
               )}
             </div>
+            </>
+            )}
           </>
         )}
 
