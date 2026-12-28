@@ -187,6 +187,24 @@ export async function toggleAdminVisualizerStatus(
   return await res.json();
 }
 
+export async function getAdminVisualizerPreviewToken(idOrSlug: string): Promise<string> {
+  const res = await fetch(
+    apiUrl(`/api/admin/visualizers/${encodeURIComponent(idOrSlug)}/preview-token`),
+    {
+      method: 'POST',
+      headers: getAuthHeaders(),
+    }
+  );
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    throw new Error(errorData.msg || 'Failed to generate preview token');
+  }
+
+  const data = await res.json();
+  return String(data.previewToken || '');
+}
+
 export async function getAdminVisualizerCode(id: string): Promise<{
   code: string;
   fileName: string;

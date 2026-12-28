@@ -15,6 +15,15 @@ if (typeof cleanupTimer.unref === 'function') {
   cleanupTimer.unref();
 }
 
+const extractClientIp = (req) => {
+  if (req?.ip) return String(req.ip);
+  const forwarded = req?.headers?.['x-forwarded-for'];
+  if (typeof forwarded === 'string' && forwarded.trim()) {
+    return forwarded.split(',')[0].trim();
+  }
+  return req?.socket?.remoteAddress || 'unknown';
+};
+
 const createRateLimiter = ({ windowMs, maxRequests, keyBuilder }) => {
   return (req, res, next) => {
     const now = Date.now();
@@ -41,17 +50,18 @@ const createRateLimiter = ({ windowMs, maxRequests, keyBuilder }) => {
 const globalRateLimiter = createRateLimiter({
   windowMs: 60 * 1000,
   maxRequests: 600,
-  keyBuilder: (req) => `global:${req.ip || 'unknown'}`,
+  keyBuilder: (req) => `global:${extractClientIp(req)}`,
 });
 
 const authRateLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   maxRequests: 20,
-  keyBuilder: (req) => `auth:${req.ip || 'unknown'}`,
+  keyBuilder: (req) => `auth:${extractClientIp(req)}`,
 });
 
 module.exports = {
   createRateLimiter,
+  extractClientIp,
   globalRateLimiter,
   authRateLimiter,
 };

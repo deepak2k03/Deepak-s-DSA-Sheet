@@ -107,7 +107,7 @@ const defaultLeaderboardConfig: LeaderboardConfigState = {
   cacheDurationSeconds: 30,
 };
 
-const VALID_ADMIN_TABS: AdminTab[] = ['overview', 'topics', 'problems', 'visualizers', 'users', 'potd', 'leaderboard', 'audit'];
+const VALID_ADMIN_TABS: AdminTab[] = ['overview', 'topics', 'problems', 'visualizers', 'users', 'potd', 'leaderboard', 'verification', 'audit'];
 
 const AdminPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();

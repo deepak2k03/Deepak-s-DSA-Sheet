@@ -66,7 +66,7 @@ npm --prefix client run dev
 | `RESEND_API_KEY` | Optional | Resend API key for password reset and email verification emails |
 | `EMAIL_FROM` | Optional | Verified sender address (`DSA Sheet <noreply@yourdomain.com>`) |
 | `CLIENT_URL` | Required in prod | Frontend base URL included in reset emails and allowed CORS origins |
-| `CORS_ALLOWED_ORIGINS` | Optional | Comma-separated additional frontend origins allowed by global CORS |
+| `CORS_ALLOWED_ORIGINS` | Recommended | Comma-separated additional frontend origins allowed by global CORS (`*` opts into wildcard; in production without it, global CORS falls back to `CLIENT_URL`, `dsa.careerquant.in`, and `careerquant.in`) |
 
 #### Cloudflare R2 Storage & Profile Picture Rate Limits
 

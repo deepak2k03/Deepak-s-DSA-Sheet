@@ -152,7 +152,7 @@ DSA Sheet/
 │   │   │       └── LeetCodeVerificationAdapter.js
 │   │   ├── profilePictureProcessor.js        # Magic-byte validation & Sharp 256x256 WebP encoder
 │   │   └── profilePictureStorage.js          # R2 avatar CRUD & PendingR2Deletion retry worker
-│   ├── tests/                                # 18 server test suites (node --test)
+│   ├── tests/                                # 19 server test suites (node --test)
 │   ├── utils/                                # Caches, rate limiters, mappers, miscellanea
 │   ├── .env.example                          # Complete server env variable template
 │   ├── AGENTS.md                             # Server-specific development rules

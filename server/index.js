@@ -11,6 +11,9 @@ const { startR2DeletionRetryWorker } = require('./services/profilePictureStorage
 
 const app = express();
 
+// Trust first reverse-proxy hop (Render / Cloudflare) so req.ip & rate limiters reflect real client IPs
+app.set('trust proxy', 1);
+
 app.use(express.json());
 app.use(cors(createGlobalCorsOptions()));
 app.use(globalRateLimiter);

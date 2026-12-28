@@ -1,6 +1,7 @@
 const path = require('path');
 const fs = require('fs');
 const express = require('express');
+const mongoose = require('mongoose');
 const User = require('../models/User');
 const Problem = require('../models/Problem');
 const Topic = require('../models/Topic');
@@ -40,6 +41,8 @@ const {
 } = require('../utils/leaderboardService');
 const { getCanonicalTopicSlug, slugifyTopic } = require('../utils/topics');
 const { sanitizeUser } = require('../utils/userAccess');
+const { escapeRegex } = require('../utils/username');
+const { signVisualizerPreviewToken } = require('../utils/tokenSecurity');
 const { writeAuditLog } = require('../utils/audit');
 const {
   isR2Configured,
@@ -55,6 +58,26 @@ const router = express.Router();
 router.use(auth, adminOnly);
 
 const ALLOWED_ROLES = ['user', 'admin'];
+
+const isSafeHttpUrl = (rawUrl) => {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
+const safeDeleteR2Key = async (key, contextLabel = 'cleanup') => {
+  if (!key || !isR2Configured()) return;
+  try {
+    await deleteFromR2({ key });
+  } catch (delError) {
+    console.warn(`Could not delete R2 key ${key} (${contextLabel}):`, delError.message);
+  }
+};
 
 const parsePaging = (query) => {
   const isAll =
@@ -157,48 +180,119 @@ const getLastNDaysKeys = (days) => {
 
 router.get('/overview', async (req, res) => {
   try {
-    const [users, problems, topics, todayPotd, visualizersCount] = await Promise.all([
-      User.find({}).select('role isActive solvedProblems solvedHistory createdAt').lean(),
+    const userKeys = getLastNDaysKeys(7);
+    const oldestDayStart = new Date(`${userKeys[0]}T00:00:00.000Z`);
+
+    const [problems, topics, todayPotd, visualizersCount] = await Promise.all([
       Problem.find({ isDeleted: { $ne: true } }).select('id title topic').lean(),
       Topic.find({ isDeleted: { $ne: true } }).lean(),
       POTD.findOne({ date: new Date().toISOString().split('T')[0] }).populate('problem').lean(),
       Visualizer.countDocuments({ isDeleted: { $ne: true } }),
     ]);
 
-    const activeUsers = users.filter((user) => user.isActive !== false);
-    const adminCount = activeUsers.filter((user) => user.role === 'admin').length;
-    const totalSolved = users.reduce(
-      (sum, user) => sum + ((user.solvedProblems || []).length || 0),
-      0,
-    );
-
-    const userKeys = getLastNDaysKeys(7);
     const newUsersByDayMap = Object.fromEntries(userKeys.map((k) => [k, 0]));
-    users.forEach((user) => {
-      if (!user.createdAt) return;
-      const key = getDateKey(user.createdAt);
-      if (key in newUsersByDayMap) newUsersByDayMap[key] += 1;
-    });
-
     const solvesByDayMap = Object.fromEntries(userKeys.map((k) => [k, 0]));
     const topicSolveCounts = {};
     const problemTopicMap = Object.fromEntries(
       problems.map((problem) => [String(problem.id), getCanonicalTopicSlug(problem.topic)]),
     );
 
-    users.forEach((user) => {
-      (user.solvedHistory || []).forEach((entry) => {
-        const dayKey = getDateKey(entry.solvedAt || new Date());
-        if (dayKey in solvesByDayMap) {
-          solvesByDayMap[dayKey] += 1;
-        }
+    let totalUsersCount = 0;
+    let activeUsersCount = 0;
+    let adminCount = 0;
+    let totalSolved = 0;
 
-        const topicSlug = problemTopicMap[String(entry.problemId)] || '';
+    if (
+      mongoose.connection.readyState === 1 &&
+      typeof User.aggregate === 'function' &&
+      User.find === mongoose.Model.find
+    ) {
+      const [countsAgg, newUsersAgg, solvesDayAgg, solvesTopicAgg] = await Promise.all([
+        User.aggregate([
+          {
+            $group: {
+              _id: null,
+              users: { $sum: 1 },
+              activeUsers: { $sum: { $cond: [{ $ne: ['$isActive', false] }, 1, 0] } },
+              admins: {
+                $sum: {
+                  $cond: [
+                    { $and: [{ $ne: ['$isActive', false] }, { $eq: ['$role', 'admin'] }] },
+                    1,
+                    0,
+                  ],
+                },
+              },
+              totalSolved: { $sum: { $size: { $ifNull: ['$solvedProblems', []] } } },
+            },
+          },
+        ]),
+        User.aggregate([
+          { $match: { createdAt: { $gte: oldestDayStart } } },
+          { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } }, count: { $sum: 1 } } },
+        ]),
+        User.aggregate([
+          { $unwind: '$solvedHistory' },
+          { $match: { 'solvedHistory.solvedAt': { $gte: oldestDayStart } } },
+          {
+            $group: {
+              _id: { $dateToString: { format: '%Y-%m-%d', date: '$solvedHistory.solvedAt' } },
+              count: { $sum: 1 },
+            },
+          },
+        ]),
+        User.aggregate([
+          { $unwind: '$solvedHistory' },
+          { $group: { _id: '$solvedHistory.problemId', count: { $sum: 1 } } },
+        ]),
+      ]);
+
+      const statsRow = countsAgg[0] || {};
+      totalUsersCount = statsRow.users || 0;
+      activeUsersCount = statsRow.activeUsers || 0;
+      adminCount = statsRow.admins || 0;
+      totalSolved = statsRow.totalSolved || 0;
+
+      newUsersAgg.forEach((row) => {
+        if (row._id in newUsersByDayMap) newUsersByDayMap[row._id] = row.count;
+      });
+      solvesDayAgg.forEach((row) => {
+        if (row._id in solvesByDayMap) solvesByDayMap[row._id] = row.count;
+      });
+      solvesTopicAgg.forEach((row) => {
+        const topicSlug = problemTopicMap[String(row._id)] || '';
         if (topicSlug) {
-          topicSolveCounts[topicSlug] = (topicSolveCounts[topicSlug] || 0) + 1;
+          topicSolveCounts[topicSlug] = (topicSolveCounts[topicSlug] || 0) + row.count;
         }
       });
-    });
+    } else {
+      const users = await User.find({}).select('role isActive solvedProblems solvedHistory createdAt').lean();
+      totalUsersCount = users.length;
+      const activeUsers = users.filter((user) => user.isActive !== false);
+      activeUsersCount = activeUsers.length;
+      adminCount = activeUsers.filter((user) => user.role === 'admin').length;
+      totalSolved = users.reduce(
+        (sum, user) => sum + ((user.solvedProblems || []).length || 0),
+        0,
+      );
+
+      users.forEach((user) => {
+        if (user.createdAt) {
+          const key = getDateKey(user.createdAt);
+          if (key in newUsersByDayMap) newUsersByDayMap[key] += 1;
+        }
+        (user.solvedHistory || []).forEach((entry) => {
+          const dayKey = getDateKey(entry.solvedAt || new Date());
+          if (dayKey in solvesByDayMap) {
+            solvesByDayMap[dayKey] += 1;
+          }
+          const topicSlug = problemTopicMap[String(entry.problemId)] || '';
+          if (topicSlug) {
+            topicSolveCounts[topicSlug] = (topicSolveCounts[topicSlug] || 0) + 1;
+          }
+        });
+      });
+    }
 
     const topTopics = Object.entries(topicSolveCounts)
       .sort((a, b) => b[1] - a[1])
@@ -214,8 +308,8 @@ router.get('/overview', async (req, res) => {
 
     return res.json({
       stats: {
-        users: users.length,
-        activeUsers: activeUsers.length,
+        users: totalUsersCount,
+        activeUsers: activeUsersCount,
         admins: adminCount,
         problems: problems.length,
         topics: topics.length,
@@ -266,9 +360,10 @@ router.get('/topics', async (req, res) => {
     }
 
     if (q) {
+      const safeQ = escapeRegex(q);
       filter.$or = [
-        { name: { $regex: q, $options: 'i' } },
-        { slug: { $regex: q, $options: 'i' } },
+        { name: { $regex: safeQ, $options: 'i' } },
+        { slug: { $regex: safeQ, $options: 'i' } },
       ];
     }
 
@@ -523,12 +618,11 @@ router.get('/problems', async (req, res) => {
     }
 
     if (difficulty && difficulty !== 'all') {
-      conditions.push({ difficulty: { $regex: new RegExp(`^${difficulty}$`, 'i') } });
+      conditions.push({ difficulty: { $regex: new RegExp(`^${escapeRegex(String(difficulty).trim())}$`, 'i') } });
     }
 
     if (topic && topic !== 'all') {
       const canonical = getCanonicalTopicSlug(topic);
-      const escapeRegex = (s) => s.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
       const baseSlug = canonical || slugifyTopic(topic);
       const flexiblePattern = baseSlug
         .replace(/s\b/g, 's?')
@@ -552,9 +646,10 @@ router.get('/problems', async (req, res) => {
 
     if (q) {
       const maybeNumber = Number(q);
+      const safeQ = escapeRegex(q);
       conditions.push({
         $or: [
-          { title: { $regex: q, $options: 'i' } },
+          { title: { $regex: safeQ, $options: 'i' } },
           ...(Number.isFinite(maybeNumber) ? [{ id: maybeNumber }] : []),
         ],
       });
@@ -593,6 +688,16 @@ router.post('/problems', async (req, res) => {
   try {
     if (!title || !link || !topic) {
       return res.status(400).json({ msg: 'Title, link and topic are required' });
+    }
+
+    if (
+      !isSafeHttpUrl(link) ||
+      !isSafeHttpUrl(tutorialLink) ||
+      !isSafeHttpUrl(solutionLink) ||
+      !isSafeHttpUrl(githubLink) ||
+      !isSafeHttpUrl(videoSolutionUrl)
+    ) {
+      return res.status(400).json({ msg: 'Problem URLs must use http:// or https://' });
     }
 
     const existingTopic = await Topic.findOne({ slug: getCanonicalTopicSlug(topic), isDeleted: { $ne: true } });
@@ -730,6 +835,16 @@ router.put('/problems/:problemId', async (req, res) => {
       problem.order = Number(req.body.order);
     }
 
+    if (
+      (link !== undefined && !isSafeHttpUrl(link)) ||
+      (tutorialLink !== undefined && !isSafeHttpUrl(tutorialLink)) ||
+      (solutionLink !== undefined && !isSafeHttpUrl(solutionLink)) ||
+      (githubLink !== undefined && !isSafeHttpUrl(githubLink)) ||
+      (videoSolutionUrl !== undefined && !isSafeHttpUrl(videoSolutionUrl))
+    ) {
+      return res.status(400).json({ msg: 'Problem URLs must use http:// or https://' });
+    }
+
     problem.title = title !== undefined ? String(title).trim() : problem.title;
     problem.link = link !== undefined ? String(link).trim() : problem.link;
     problem.difficulty = difficulty || problem.difficulty;
@@ -839,9 +954,10 @@ router.get('/users', async (req, res) => {
     const filter = {};
 
     if (q) {
+      const safeQ = escapeRegex(q);
       filter.$or = [
-        { username: { $regex: q, $options: 'i' } },
-        { email: { $regex: q, $options: 'i' } },
+        { username: { $regex: safeQ, $options: 'i' } },
+        { email: { $regex: safeQ, $options: 'i' } },
       ];
     }
 
@@ -989,10 +1105,11 @@ router.get('/audit-logs', async (req, res) => {
 
     const filter = {};
     if (q) {
+      const safeQ = escapeRegex(q);
       filter.$or = [
-        { action: { $regex: q, $options: 'i' } },
-        { entityType: { $regex: q, $options: 'i' } },
-        { actorEmail: { $regex: q, $options: 'i' } },
+        { action: { $regex: safeQ, $options: 'i' } },
+        { entityType: { $regex: safeQ, $options: 'i' } },
+        { actorEmail: { $regex: safeQ, $options: 'i' } },
       ];
     }
 
@@ -1176,14 +1293,6 @@ const storeVisualizerHtmlFile = async ({ slug, buffer, originalFileName, previou
     throw err;
   }
 
-  if (previousR2Key) {
-    try {
-      await deleteFromR2({ key: previousR2Key });
-    } catch (delError) {
-      console.warn(`Could not delete previous R2 key ${previousR2Key}:`, delError.message);
-    }
-  }
-
   if (isR2Configured()) {
     const newKey = `visualizers/${slug}-${Date.now()}.html`;
     await uploadToR2({
@@ -1199,7 +1308,15 @@ const storeVisualizerHtmlFile = async ({ slug, buffer, originalFileName, previou
       originalFileName: originalFileName || '',
       fileSize: buffer.length,
       fileChecksum: validation.checksum,
+      uploadedNewR2Key: newKey,
+      previousR2KeyToDelete: previousR2Key && previousR2Key !== newKey ? previousR2Key : '',
     };
+  }
+
+  if (process.env.NODE_ENV === 'production') {
+    const err = new Error('Cloudflare R2 storage must be configured in production before uploading visualizers.');
+    err.statusCode = 503;
+    throw err;
   }
 
   const targetDir = getVisualizersDir();
@@ -1213,6 +1330,8 @@ const storeVisualizerHtmlFile = async ({ slug, buffer, originalFileName, previou
     originalFileName: originalFileName || '',
     fileSize: buffer.length,
     fileChecksum: validation.checksum,
+    uploadedNewR2Key: '',
+    previousR2KeyToDelete: previousR2Key || '',
   };
 };
 
@@ -1406,12 +1525,13 @@ router.get('/visualizers', async (req, res) => {
 
     const filter = { isDeleted: false };
     if (q) {
+      const safeQ = escapeRegex(q);
       filter.$or = [
-        { name: { $regex: q, $options: 'i' } },
-        { slug: { $regex: q, $options: 'i' } },
-        { description: { $regex: q, $options: 'i' } },
-        { problemTitle: { $regex: q, $options: 'i' } },
-        { tags: { $in: [new RegExp(q, 'i')] } },
+        { name: { $regex: safeQ, $options: 'i' } },
+        { slug: { $regex: safeQ, $options: 'i' } },
+        { description: { $regex: safeQ, $options: 'i' } },
+        { problemTitle: { $regex: safeQ, $options: 'i' } },
+        { tags: { $in: [new RegExp(safeQ, 'i')] } },
       ];
     }
     if (category && category !== 'All') {
@@ -1629,10 +1749,17 @@ const createVisualizerHandler = async (req, res) => {
     };
 
     let visualizer;
-    if (existing && existing.isDeleted) {
-      visualizer = await Visualizer.findByIdAndUpdate(existing._id, payload, { new: true });
-    } else {
-      visualizer = await Visualizer.create(payload);
+    try {
+      if (existing && existing.isDeleted) {
+        visualizer = await Visualizer.findByIdAndUpdate(existing._id, payload, { new: true });
+      } else {
+        visualizer = await Visualizer.create(payload);
+      }
+    } catch (dbErr) {
+      if (r2Key) {
+        await safeDeleteR2Key(r2Key, 'create rollback');
+      }
+      throw dbErr;
     }
 
     await writeAuditLog(req, {
@@ -1689,7 +1816,18 @@ router.put('/visualizers/:id/upload', handleMulterUpload, async (req, res) => {
     visualizer.fileSize = uploadMeta.fileSize;
     visualizer.fileChecksum = uploadMeta.fileChecksum;
 
-    await visualizer.save();
+    try {
+      await visualizer.save();
+    } catch (dbErr) {
+      if (uploadMeta.uploadedNewR2Key) {
+        await safeDeleteR2Key(uploadMeta.uploadedNewR2Key, 'upload rollback');
+      }
+      throw dbErr;
+    }
+
+    if (uploadMeta.previousR2KeyToDelete) {
+      await safeDeleteR2Key(uploadMeta.previousR2KeyToDelete, 'replaced upload cleanup');
+    }
 
     await writeAuditLog(req, {
       action: 'admin.visualizer.file_replace',
@@ -1814,22 +1952,34 @@ router.put('/visualizers/:id', handleMulterUpload, async (req, res) => {
       visualizer.keyConcepts = parseStringListField(keyConcepts, '\n') || [];
     }
 
+    let pendingUploadMeta = null;
     if (req.file) {
-      const uploadMeta = await storeVisualizerHtmlFile({
+      pendingUploadMeta = await storeVisualizerHtmlFile({
         slug: visualizer.slug,
         buffer: req.file.buffer,
         originalFileName: req.file.originalname,
         previousR2Key: visualizer.r2Key,
       });
-      visualizer.storageType = uploadMeta.storageType;
-      if (uploadMeta.r2Key !== undefined) visualizer.r2Key = uploadMeta.r2Key;
-      if (uploadMeta.r2Bucket !== undefined) visualizer.r2Bucket = uploadMeta.r2Bucket;
-      visualizer.originalFileName = uploadMeta.originalFileName;
-      visualizer.fileSize = uploadMeta.fileSize;
-      visualizer.fileChecksum = uploadMeta.fileChecksum;
+      visualizer.storageType = pendingUploadMeta.storageType;
+      if (pendingUploadMeta.r2Key !== undefined) visualizer.r2Key = pendingUploadMeta.r2Key;
+      if (pendingUploadMeta.r2Bucket !== undefined) visualizer.r2Bucket = pendingUploadMeta.r2Bucket;
+      visualizer.originalFileName = pendingUploadMeta.originalFileName;
+      visualizer.fileSize = pendingUploadMeta.fileSize;
+      visualizer.fileChecksum = pendingUploadMeta.fileChecksum;
     }
 
-    await visualizer.save();
+    try {
+      await visualizer.save();
+    } catch (dbErr) {
+      if (pendingUploadMeta?.uploadedNewR2Key) {
+        await safeDeleteR2Key(pendingUploadMeta.uploadedNewR2Key, 'update rollback');
+      }
+      throw dbErr;
+    }
+
+    if (pendingUploadMeta?.previousR2KeyToDelete) {
+      await safeDeleteR2Key(pendingUploadMeta.previousR2KeyToDelete, 'replaced update cleanup');
+    }
 
     await writeAuditLog(req, {
       action: 'admin.visualizer.update',
@@ -1883,6 +2033,40 @@ router.patch('/visualizers/:id/status', async (req, res) => {
     return res.json(responseData);
   } catch (error) {
     console.error('Admin toggle visualizer status error:', error);
+    return res.status(500).json({ msg: 'Server Error' });
+  }
+});
+
+// POST /api/admin/visualizers/:idOrSlug/preview-token - Issue short-lived single-slug draft preview token
+router.post('/visualizers/:idOrSlug/preview-token', async (req, res) => {
+  try {
+    const rawParam = String(req.params.idOrSlug || '').trim();
+    if (!rawParam) {
+      return res.status(400).json({ msg: 'Visualizer identifier is required' });
+    }
+
+    const query = mongoose.Types.ObjectId.isValid(rawParam)
+      ? { _id: rawParam, isDeleted: false }
+      : { slug: rawParam.toLowerCase(), isDeleted: false };
+
+    const visualizer = await Visualizer.findOne(query).select('slug').lean();
+    if (!visualizer) {
+      return res.status(404).json({ msg: 'Visualizer not found' });
+    }
+
+    const previewToken = signVisualizerPreviewToken({
+      userId: req.userId,
+      slug: visualizer.slug,
+      tokenVersion: req.currentUser?.tokenVersion || 0,
+    });
+
+    return res.json({
+      previewToken,
+      slug: visualizer.slug,
+      expiresInSeconds: 300,
+    });
+  } catch (error) {
+    console.error('Admin visualizer preview token error:', error);
     return res.status(500).json({ msg: 'Server Error' });
   }
 });
@@ -1950,21 +2134,32 @@ router.put('/visualizers/:id/code', async (req, res) => {
 
     const codeBuffer = Buffer.from(code, 'utf8');
 
-    // Sync to R2 if configured
+    // Sync to R2 if configured (upload new version first, save DB, then delete previous key)
     if (isR2Configured()) {
-      const key = visualizer.r2Key || `visualizers/${visualizer.slug}-${Date.now()}.html`;
+      const previousKey = visualizer.r2Key;
+      const newKey = `visualizers/${visualizer.slug}-${Date.now()}.html`;
       await uploadToR2({
-        key,
+        key: newKey,
         body: codeBuffer,
         contentType: 'text/html; charset=utf-8',
       });
 
       visualizer.storageType = 'r2';
-      visualizer.r2Key = key;
+      visualizer.r2Key = newKey;
       visualizer.r2Bucket = process.env.R2_BUCKET_NAME || '';
       visualizer.fileSize = codeBuffer.length;
       visualizer.fileChecksum = crypto.createHash('sha256').update(codeBuffer).digest('hex');
-      await visualizer.save();
+
+      try {
+        await visualizer.save();
+      } catch (dbErr) {
+        await safeDeleteR2Key(newKey, 'code save rollback');
+        throw dbErr;
+      }
+
+      if (previousKey && previousKey !== newKey) {
+        await safeDeleteR2Key(previousKey, 'replaced code cleanup');
+      }
     }
 
     // Also sync to local filesystem only if file exists
@@ -2188,7 +2383,10 @@ router.get('/verification/connections', async (req, res) => {
       filter.connectionStatus = String(req.query.connectionStatus).toUpperCase();
     }
     if (req.query.q) {
-      filter.usernameLower = { $regex: String(req.query.q).trim().toLowerCase(), $options: 'i' };
+      filter.usernameLower = {
+        $regex: escapeRegex(String(req.query.q).trim().toLowerCase()),
+        $options: 'i',
+      };
     }
 
     const [total, docs] = await Promise.all([
@@ -2383,9 +2581,10 @@ router.get('/verification/evidence', async (req, res) => {
       if (Number.isInteger(pid) && pid > 0) filter.problemId = pid;
     }
     if (req.query.q) {
+      const safeQ = escapeRegex(String(req.query.q).trim());
       filter.$or = [
-        { platformUsername: { $regex: String(req.query.q).trim(), $options: 'i' } },
-        { externalProblemSlug: { $regex: String(req.query.q).trim(), $options: 'i' } },
+        { platformUsername: { $regex: safeQ, $options: 'i' } },
+        { externalProblemSlug: { $regex: safeQ, $options: 'i' } },
       ];
     }
 

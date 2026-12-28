@@ -3,6 +3,11 @@ const DEFAULT_CAREERQUANT_ORIGINS = [
   'https://www.careerquant.in',
 ];
 
+const DEFAULT_DSA_SHEET_ORIGINS = [
+  'https://dsa.careerquant.in',
+  'https://www.dsa.careerquant.in',
+];
+
 const LOCAL_DEV_ORIGINS = [
   'http://localhost:5173',
   'http://localhost:3000',
@@ -48,18 +53,33 @@ const createStatsCorsOptions = () => {
 
 const createGlobalCorsOptions = () => {
   const explicitOrigins = parseOriginList(process.env.CORS_ALLOWED_ORIGINS);
-  if (explicitOrigins.length === 0) {
-    // Default permissive CORS for primary DSA Sheet SPA unless CORS_ALLOWED_ORIGINS is explicitly configured
+  if (explicitOrigins.includes('*')) {
     return {};
   }
 
   const clientOrigins = parseOriginList(
     [process.env.CLIENT_URL, process.env.FRONTEND_URL].filter(Boolean).join(',')
   );
-  const devOrigins = process.env.NODE_ENV === 'production' ? [] : LOCAL_DEV_ORIGINS;
+
+  // Enforce strict origin allowlist whenever CORS_ALLOWED_ORIGINS, CLIENT_URL/FRONTEND_URL, or production mode is active
+  const isProd = process.env.NODE_ENV === 'production';
+  if (!isProd && explicitOrigins.length === 0 && clientOrigins.length === 0) {
+    return {
+      origin: (origin, callback) => {
+        if (isOriginAllowed(origin, new Set(LOCAL_DEV_ORIGINS))) {
+          return callback(null, true);
+        }
+        return callback(null, false);
+      },
+    };
+  }
+
+  const devOrigins = isProd ? [] : LOCAL_DEV_ORIGINS;
   const allowedSet = new Set([
     ...explicitOrigins,
     ...clientOrigins,
+    ...DEFAULT_DSA_SHEET_ORIGINS,
+    ...DEFAULT_CAREERQUANT_ORIGINS,
     ...devOrigins,
   ]);
 
@@ -75,6 +95,7 @@ const createGlobalCorsOptions = () => {
 
 module.exports = {
   DEFAULT_CAREERQUANT_ORIGINS,
+  DEFAULT_DSA_SHEET_ORIGINS,
   createStatsCorsOptions,
   createGlobalCorsOptions,
 };

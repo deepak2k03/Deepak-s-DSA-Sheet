@@ -1,6 +1,12 @@
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
-const { createPlainToken, hashToken } = require('../utils/tokenSecurity');
+const jwt = require('jsonwebtoken');
+const {
+  createPlainToken,
+  hashToken,
+  signVisualizerPreviewToken,
+  verifyVisualizerPreviewToken,
+} = require('../utils/tokenSecurity');
 
 describe('tokenSecurity utility', () => {
   test('createPlainToken generates a 64-character hexadecimal string', () => {
@@ -36,5 +42,33 @@ describe('tokenSecurity utility', () => {
     const hash2 = hashToken('tokenB');
     assert.notEqual(hash1, hash2);
   });
-});
 
+  test('signVisualizerPreviewToken issues slug-scoped preview tokens and rejects wrong slugs or session tokens', () => {
+    const prevSecret = process.env.JWT_SECRET;
+    process.env.JWT_SECRET = 'test-preview-secret';
+
+    try {
+      const previewToken = signVisualizerPreviewToken({
+        userId: 'admin-123',
+        slug: 'binary-search',
+        tokenVersion: 2,
+      });
+
+      const verified = verifyVisualizerPreviewToken(previewToken, 'binary-search');
+      assert.ok(verified);
+      assert.equal(verified.viewerId, 'admin-123');
+      assert.equal(verified.slug, 'binary-search');
+      assert.equal(verified.tokenVersion, 2);
+
+      // Must reject mismatching visualizer slugs
+      assert.equal(verifyVisualizerPreviewToken(previewToken, 'quick-sort'), null);
+
+      // Must reject full session tokens passed as preview tokens
+      const sessionToken = jwt.sign({ userId: 'admin-123', tokenVersion: 2 }, process.env.JWT_SECRET);
+      assert.equal(verifyVisualizerPreviewToken(sessionToken, 'binary-search'), null);
+    } finally {
+      if (prevSecret === undefined) delete process.env.JWT_SECRET;
+      else process.env.JWT_SECRET = prevSecret;
+    }
+  });
+});

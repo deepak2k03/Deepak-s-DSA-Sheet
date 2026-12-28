@@ -22,7 +22,7 @@ const userSchema = new mongoose.Schema({
     atcoder: { type: String, trim: true, default: '' },
     algomaster: { type: String, trim: true, default: '' },
   },
-  email: { type: String, required: true, unique: true },
+  email: { type: String, required: true, unique: true, trim: true, lowercase: true },
   password: { type: String, required: true },
   authProvider: { type: String, default: 'local' },
   googleId: { type: String, unique: true, sparse: true },

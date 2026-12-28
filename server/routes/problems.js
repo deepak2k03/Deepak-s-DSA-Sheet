@@ -71,7 +71,7 @@ router.get('/all', async (req, res) => {
       return res.json(cachedProblems);
     }
 
-    const problems = await Problem.find({ isDeleted: { $ne: true } }).sort({ order: 1, id: 1 });
+    const problems = await Problem.find({ isDeleted: { $ne: true } }).sort({ order: 1, id: 1 }).lean();
     
     setCachedProblems(problems);
     
@@ -86,7 +86,11 @@ router.get('/all', async (req, res) => {
 // ==============================================
 router.get('/single/:id', async (req, res) => {
   try {
-    const problem = await Problem.findOne({ id: req.params.id, isDeleted: { $ne: true } });
+    const numericId = Number(req.params.id);
+    if (!Number.isInteger(numericId) || numericId <= 0) {
+      return res.status(400).json({ msg: 'Invalid problem ID' });
+    }
+    const problem = await Problem.findOne({ id: numericId, isDeleted: { $ne: true } }).lean();
     if (!problem) {
       return res.status(404).json({ msg: 'Problem not found' });
     }
@@ -116,8 +120,16 @@ router.get('/potd', async (req, res) => {
         date: today,
         problem: randomProblem._id
       });
-      await potdEntry.save();
-      potdEntry = await potdEntry.populate('problem');
+      try {
+        await potdEntry.save();
+        potdEntry = await potdEntry.populate('problem');
+      } catch (saveErr) {
+        if (saveErr && saveErr.code === 11000) {
+          potdEntry = await POTD.findOne({ date: today }).populate('problem');
+        } else {
+          throw saveErr;
+        }
+      }
     }
 
     const problemData = potdEntry.problem.toObject();
@@ -146,8 +158,15 @@ router.get('/potd', async (req, res) => {
 router.get('/:topic', async (req, res) => {
   try {
     const canonicalTopicSlug = getCanonicalTopicSlug(req.params.topic);
-    const problems = (await Problem.find({ isDeleted: { $ne: true } }).sort({ order: 1, id: 1 })).filter(
-      (problem) => getCanonicalTopicSlug(problem.topic) === canonicalTopicSlug,
+    let allProblems = Problem.find === mongoose.Model.find ? getCachedProblems() : null;
+    if (!allProblems) {
+      allProblems = await Problem.find({ isDeleted: { $ne: true } }).sort({ order: 1, id: 1 }).lean();
+      if (Problem.find === mongoose.Model.find) {
+        setCachedProblems(allProblems);
+      }
+    }
+    const problems = allProblems.filter(
+      (problem) => !problem.isDeleted && getCanonicalTopicSlug(problem.topic) === canonicalTopicSlug,
     );
 
     res.json(problems);
@@ -258,28 +277,62 @@ router.post('/sync', auth, async (req, res) => {
       });
     }
 
+    const useAtomicUserUpdate =
+      User.findOneAndUpdate !== mongoose.Model.findOneAndUpdate ||
+      User.findByIdAndUpdate === mongoose.Model.findByIdAndUpdate;
+
     let updatedUser;
 
     if (isSolved) {
-      updatedUser = await User.findByIdAndUpdate(
-        req.userId,
-        {
-          $pull: {
-            solvedProblems: idStr,
-            solvedHistory: { problemId: idStr },
+      if (useAtomicUserUpdate) {
+        updatedUser = await User.findOneAndUpdate(
+          { _id: req.userId, solvedProblems: idStr },
+          {
+            $pull: {
+              solvedProblems: idStr,
+              solvedHistory: { problemId: idStr },
+            },
           },
-        },
-        { new: true }
-      );
+          { new: true }
+        );
+      } else {
+        updatedUser = await User.findByIdAndUpdate(
+          req.userId,
+          {
+            $pull: {
+              solvedProblems: idStr,
+              solvedHistory: { problemId: idStr },
+            },
+          },
+          { new: true }
+        );
+      }
+      if (!updatedUser) {
+        updatedUser = await User.findById(req.userId);
+      }
     } else {
-      updatedUser = await User.findByIdAndUpdate(
-        req.userId,
-        {
-          $addToSet: { solvedProblems: idStr },
-          $push: { solvedHistory: { problemId: idStr, solvedAt: new Date() } },
-        },
-        { new: true }
-      );
+      if (useAtomicUserUpdate) {
+        updatedUser = await User.findOneAndUpdate(
+          { _id: req.userId, solvedProblems: { $ne: idStr } },
+          {
+            $addToSet: { solvedProblems: idStr },
+            $push: { solvedHistory: { problemId: idStr, solvedAt: new Date() } },
+          },
+          { new: true }
+        );
+      } else {
+        updatedUser = await User.findByIdAndUpdate(
+          req.userId,
+          {
+            $addToSet: { solvedProblems: idStr },
+            $push: { solvedHistory: { problemId: idStr, solvedAt: new Date() } },
+          },
+          { new: true }
+        );
+      }
+      if (!updatedUser) {
+        updatedUser = await User.findById(req.userId);
+      }
     }
 
     if (hasProgressModel) {

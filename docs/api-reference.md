@@ -152,7 +152,7 @@ This reference specifies all REST endpoints exposed by the **DSA Sheet** Express
 | `GET` | `/api/visualizers/stats` | Public | Return aggregate counts across algorithms, data structures, and problem visualizers. |
 | `GET` | `/api/visualizers/categories` | Public | List visualizer taxonomy categories. |
 | `GET` | `/api/visualizers/:slug` | Public | Return metadata for `:slug` (or synthesize dynamically for `problem-<id>` slugs) plus `renderUrl`. |
-| `GET` | `/api/visualizers/render/:slug` | Public / Admin | Stream standalone HTML from R2 or local fallback with CSP sandbox headers (drafts require Admin JWT). |
+| `GET` | `/api/visualizers/render/:slug` | Public / Preview | Stream standalone HTML from R2 or local fallback with CSP sandbox headers (drafts require header Admin JWT or a 5-minute single-slug `?previewToken=`). |
 
 ---
 
@@ -198,6 +198,7 @@ All routes under `/api/admin` require both `auth` and `adminOnly` middlewares, a
 | `PUT` | `/api/admin/visualizers/:id` | Update visualizer metadata, parameters, and optional HTML file replacement (JSON or multipart). |
 | `PUT` | `/api/admin/visualizers/:id/upload` | Replace standalone HTML animation file in R2. |
 | `PATCH` | `/api/admin/visualizers/:id/status` | Toggle visibility status (`available` / `unavailable`). |
+| `POST` | `/api/admin/visualizers/:idOrSlug/preview-token` | Issue a 5-minute single-slug draft `previewToken` for iframe rendering. |
 | `GET` | `/api/admin/visualizers/:id/code` | Fetch raw HTML source code from R2 or local file. |
 | `PUT` | `/api/admin/visualizers/:id/code` | Update HTML source code directly in R2 / local storage. |
 | `DELETE` | `/api/admin/visualizers/:id` | Soft-delete visualizer. |

@@ -214,7 +214,7 @@ sequenceDiagram
     Frame->>API: GET /api/visualizers/:slug
     API->>DB: Lookup Visualizer metadata (or dynamic problem-{id} fallback)
     API-->>Frame: Visualizer metadata + renderUrl (/api/visualizers/render/:slug)
-    Frame->>API: Embeds iframe pointing to renderUrl (?token=... if admin draft)
+    Frame->>API: Embeds iframe pointing to renderUrl (with short-lived ?previewToken=... if admin draft)
     alt status === 'unavailable' and caller is not admin
         API-->>Frame: 403 HTML Access Denied notice
     else Authorized or Published (status === 'available')

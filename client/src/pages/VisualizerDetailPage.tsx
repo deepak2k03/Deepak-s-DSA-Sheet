@@ -19,7 +19,11 @@ import {
   getVisualizersByCategory,
   type VisualizerAlgorithm,
 } from '../data/visualizers';
-import { fetchVisualizerBySlug, fetchPublicVisualizers } from '../utils/visualizerApi';
+import {
+  fetchVisualizerBySlug,
+  fetchPublicVisualizers,
+  getAdminVisualizerPreviewToken,
+} from '../utils/visualizerApi';
 import { apiUrl } from '../config';
 import { getStoredToken, getStoredUser } from '../utils/auth';
 import { getCanonicalTopicSlug } from '../utils/topics';
@@ -38,6 +42,8 @@ const VisualizerDetailPage: React.FC = () => {
   const [loading, setLoading] = useState(!algorithm);
   const [allVisualizers, setAllVisualizers] = useState<VisualizerAlgorithm[]>([]);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('overview');
+  const [draftPreviewToken, setDraftPreviewToken] = useState<string | null>(null);
+  const [draftPreviewLoading, setDraftPreviewLoading] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -65,6 +71,36 @@ const VisualizerDetailPage: React.FC = () => {
       isMounted = false;
     };
   }, [slug]);
+
+  useEffect(() => {
+    const stored = getStoredUser();
+    const isAdminUser = stored?.role === 'admin' && Boolean(getStoredToken());
+    if (!algorithm || algorithm.status === 'available' || !isAdminUser) {
+      setDraftPreviewToken(null);
+      setDraftPreviewLoading(false);
+      return;
+    }
+
+    let isMounted = true;
+    const target = algorithm.id || algorithm.slug;
+    setDraftPreviewLoading(true);
+    setDraftPreviewToken(null);
+
+    getAdminVisualizerPreviewToken(target)
+      .then((tok) => {
+        if (isMounted) setDraftPreviewToken(tok);
+      })
+      .catch(() => {
+        if (isMounted) setDraftPreviewToken(null);
+      })
+      .finally(() => {
+        if (isMounted) setDraftPreviewLoading(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [algorithm?.id, algorithm?.slug, algorithm?.status]);
 
   if (loading) {
     return (
@@ -229,9 +265,13 @@ const VisualizerDetailPage: React.FC = () => {
                   )}
                 </div>
               </div>
+            ) : !isReady && draftPreviewLoading ? (
+              <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-10 text-center shadow-sm min-h-[420px] flex flex-col items-center justify-center">
+                <Loader2 size={28} className="animate-spin text-emerald-500 mb-3" />
+                <p className="text-xs text-[var(--text-muted)]">Authorizing draft preview...</p>
+              </div>
             ) : (
               (() => {
-                const token = getStoredToken();
                 const rawRenderUrl = algorithm.renderUrl
                   ? apiUrl(algorithm.renderUrl)
                   : apiUrl(`/api/visualizers/render/${algorithm.slug}`);
@@ -240,13 +280,13 @@ const VisualizerDetailPage: React.FC = () => {
                   : (algorithm.fileChecksum || '1');
                 const separator = rawRenderUrl.includes('?') ? '&' : '?';
                 const withCacheBuster = `${rawRenderUrl}${separator}v=${cacheKey}`;
-                const renderSrc = !isReady && isStaff && token
-                  ? `${withCacheBuster}&token=${encodeURIComponent(token)}`
+                const renderSrc = !isReady && isStaff && draftPreviewToken
+                  ? `${withCacheBuster}&previewToken=${encodeURIComponent(draftPreviewToken)}`
                   : withCacheBuster;
 
                 return (
                   <VisualizerFrame
-                    key={`${algorithm.slug}-${cacheKey}`}
+                    key={`${algorithm.slug}-${cacheKey}-${draftPreviewToken || 'live'}`}
                     src={renderSrc}
                     title={`${algorithm.name} Visualizer`}
                     status={algorithm.status}

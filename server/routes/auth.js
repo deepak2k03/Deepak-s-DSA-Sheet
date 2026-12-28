@@ -97,6 +97,18 @@ const findPublicUserByUsername = (rawUsername, selectFields) =>
 const MAX_FAILED_LOGINS = 5;
 const LOCK_TIME_MS = 15 * 60 * 1000;
 
+const normalizeEmail = (raw = '') => String(raw || '').trim().toLowerCase();
+
+const findUserByEmail = (normalizedEmail) => {
+  if (!normalizedEmail) return Promise.resolve(null);
+  return User.findOne({
+    $or: [
+      { email: normalizedEmail },
+      { email: { $regex: new RegExp(`^${escapeRegex(normalizedEmail)}$`, 'i') } },
+    ],
+  });
+};
+
 const signSessionToken = (user) =>
   jwt.sign(
     { userId: user.id, tokenVersion: user.tokenVersion || 0 },
@@ -113,10 +125,15 @@ router.post('/signup', authRateLimiter, async (req, res) => {
       return res.status(400).json({ msg: usernameCheck.msg });
     }
 
+    const normalizedEmail = normalizeEmail(email);
+    if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      return res.status(400).json({ msg: 'Please enter a valid email address.' });
+    }
+
     if (!password || password.length < 8) {
       return res.status(400).json({ msg: 'Password must be at least 8 characters long.' });
     }
-    let user = await User.findOne({ email });
+    let user = await findUserByEmail(normalizedEmail);
     if (user) return res.status(400).json({ msg: 'User already exists' });
 
     const existingUsername = await findExistingUserByUsername(User, usernameCheck.username);
@@ -126,7 +143,7 @@ router.post('/signup', authRateLimiter, async (req, res) => {
 
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
-    const role = getRoleForEmail(email);
+    const role = getRoleForEmail(normalizedEmail);
 
     const verificationTokenPlain = createPlainToken();
     const verificationTokenHashed = hashToken(verificationTokenPlain);
@@ -134,7 +151,7 @@ router.post('/signup', authRateLimiter, async (req, res) => {
     user = new User({
       username: usernameCheck.username,
       usernameLower: usernameCheck.usernameLower,
-      email,
+      email: normalizedEmail,
       password: hashedPassword,
       solvedProblems: [],
       solvedHistory: [],
@@ -146,14 +163,14 @@ router.post('/signup', authRateLimiter, async (req, res) => {
 
     await user.save();
     clearLeaderboardCache();
-    sendVerificationEmail(email, verificationTokenPlain).catch((err) => {
+    sendVerificationEmail(normalizedEmail, verificationTokenPlain).catch((err) => {
       console.error('Background verification email dispatch failed:', err);
     });
 
     const token = signSessionToken(user);
 
     await writeAuditLog(req, {
-      actorEmail: email,
+      actorEmail: normalizedEmail,
       action: 'auth.signup',
       entityType: 'user',
       entityId: String(user._id),
@@ -179,9 +196,14 @@ router.post('/signup', authRateLimiter, async (req, res) => {
 });
 
 router.post('/login', authRateLimiter, async (req, res) => {
-  const { email, password } = req.body;
+  const { email, password } = req.body || {};
   try {
-    const user = await User.findOne({ email });
+    const normalizedEmail = normalizeEmail(email);
+    if (!normalizedEmail || !password) {
+      return res.status(400).json({ msg: 'Invalid Credentials' });
+    }
+
+    const user = await findUserByEmail(normalizedEmail);
     if (!user) return res.status(400).json({ msg: 'Invalid Credentials' });
 
     if (!user.isActive) {
@@ -208,8 +230,11 @@ router.post('/login', authRateLimiter, async (req, res) => {
 
     user.failedLoginAttempts = 0;
     user.lockUntil = null;
+    if (user.email !== normalizedEmail) {
+      user.email = normalizedEmail;
+    }
 
-    const resolvedRole = getRoleForEmail(user.email, user.role);
+    const resolvedRole = getRoleForEmail(normalizedEmail, user.role);
     if (resolvedRole !== user.role) {
       user.role = resolvedRole;
     }
@@ -218,7 +243,7 @@ router.post('/login', authRateLimiter, async (req, res) => {
     const token = signSessionToken(user);
 
     await writeAuditLog(req, {
-      actorEmail: email,
+      actorEmail: normalizedEmail,
       action: 'auth.login',
       entityType: 'user',
       entityId: String(user._id),
@@ -247,6 +272,8 @@ router.post('/google', authRateLimiter, async (req, res) => {
     if (!payload) return res.status(400).json({ msg: 'Invalid Google token' });
 
     const { sub: googleId, email, name, picture, email_verified } = payload;
+    const normalizedEmail = normalizeEmail(email);
+    if (!normalizedEmail) return res.status(400).json({ msg: 'Google account email is missing' });
     const googlePictureUrl =
       typeof picture === 'string' && picture.startsWith('https://') ? picture.trim() : null;
 
@@ -254,44 +281,55 @@ router.post('/google', authRateLimiter, async (req, res) => {
       return res.status(403).json({ msg: 'Google email is not verified' });
     }
 
-    let user = await User.findOne({ email });
+    let user = await findUserByEmail(normalizedEmail);
 
     if (!user) {
       // Create new user for Google login with guaranteed unique URL-safe handle
       const salt = await bcrypt.genSalt(10);
       const dummyPassword = await bcrypt.hash(Math.random().toString(36).slice(-8) + Math.random().toString(36).slice(-8), salt);
-      const role = getRoleForEmail(email);
-      const uniqueHandle = await generateUniqueUsername(User, name || email.split('@')[0]);
+      const role = getRoleForEmail(normalizedEmail);
+      const uniqueHandle = await generateUniqueUsername(User, name || normalizedEmail.split('@')[0]);
 
       user = new User({
         username: uniqueHandle,
         usernameLower: uniqueHandle.toLowerCase(),
         displayName: (name || '').trim(),
         avatarUrl: googlePictureUrl,
-        email,
+        email: normalizedEmail,
         password: dummyPassword,
         authProvider: 'google',
         googleId,
         role,
-        emailVerified: true,
+        emailVerified: Boolean(email_verified),
       });
 
       await user.save();
       clearLeaderboardCache();
 
       await writeAuditLog(req, {
-        actorEmail: email,
+        actorEmail: normalizedEmail,
         action: 'auth.google_signup',
         entityType: 'user',
         entityId: String(user._id),
       });
     } else {
-      // Link Google account or capture missing OAuth avatar without overwriting custom profile picture
+      if (!user.isActive) {
+        return res.status(403).json({ msg: 'Your account has been disabled.' });
+      }
+
+      // Require verified email claim before auto-linking Google identity to an existing account
       let changed = false;
       if (!user.googleId) {
+        if (!email_verified) {
+          return res.status(403).json({ msg: 'Verified Google email is required to link your existing account.' });
+        }
         user.googleId = googleId;
         user.authProvider = 'google';
         user.emailVerified = true;
+        changed = true;
+      }
+      if (user.email !== normalizedEmail) {
+        user.email = normalizedEmail;
         changed = true;
       }
       if (!user.avatarUrl && googlePictureUrl) {
@@ -301,16 +339,12 @@ router.post('/google', authRateLimiter, async (req, res) => {
       if (changed) {
         await user.save();
       }
-
-      if (!user.isActive) {
-        return res.status(403).json({ msg: 'Your account has been disabled.' });
-      }
     }
 
     const sessionToken = signSessionToken(user);
 
     await writeAuditLog(req, {
-      actorEmail: email,
+      actorEmail: normalizedEmail,
       action: 'auth.google_login',
       entityType: 'user',
       entityId: String(user._id),
@@ -324,9 +358,10 @@ router.post('/google', authRateLimiter, async (req, res) => {
 });
 
 router.post('/request-email-verification', authRateLimiter, async (req, res) => {
-  const { email } = req.body;
+  const normalizedEmail = normalizeEmail(req.body?.email);
   try {
-    const user = await User.findOne({ email });
+    if (!normalizedEmail) return res.json({ msg: 'If an account exists, verification instructions were generated.' });
+    const user = await findUserByEmail(normalizedEmail);
     if (!user) return res.json({ msg: 'If an account exists, verification instructions were generated.' });
 
     const plain = createPlainToken();
@@ -347,10 +382,11 @@ router.post('/request-email-verification', authRateLimiter, async (req, res) => 
 });
 
 router.post('/verify-email', authRateLimiter, async (req, res) => {
-  const { email, token } = req.body;
+  const normalizedEmail = normalizeEmail(req.body?.email);
+  const { token } = req.body || {};
 
   try {
-    const user = await User.findOne({ email });
+    const user = await findUserByEmail(normalizedEmail);
     if (!user) return res.status(400).json({ msg: 'Invalid verification request' });
 
     const hashed = hashToken(token || '');
@@ -376,13 +412,13 @@ router.post('/verify-email', authRateLimiter, async (req, res) => {
 });
 
 router.post('/request-password-reset', authRateLimiter, async (req, res) => {
-  const { email } = req.body;
+  const normalizedEmail = normalizeEmail(req.body?.email);
 
   try {
-    const user = await User.findOne({ email });
     // Always return a generic message to prevent account enumeration
     const genericResponse = { msg: 'If an account with that email exists, a password reset link has been sent.' };
 
+    const user = await findUserByEmail(normalizedEmail);
     if (!user) {
       return res.json(genericResponse);
     }
@@ -650,12 +686,17 @@ router.patch('/platform-profiles', auth, async (req, res) => {
 router.get('/leaderboard', async (req, res) => {
   try {
     let currentUsername = req.query.username || null;
-    const token = req.header('x-auth-token');
+    const authHeader = (req.header('authorization') || '').trim();
+    const bearerToken = authHeader.toLowerCase().startsWith('bearer ')
+      ? authHeader.slice(7).trim()
+      : '';
+    const token = req.header('x-auth-token') || bearerToken;
     if (token && !currentUsername) {
       try {
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        if (decoded && decoded.userId) {
-          const u = await User.findById(decoded.userId).select('username');
+        const uid = decoded && (decoded.userId || decoded.user?.id || decoded.id);
+        if (uid) {
+          const u = await User.findById(uid).select('username');
           if (u) currentUsername = u.username;
         }
       } catch {}
@@ -744,6 +785,9 @@ router.get('/profile/:username', async (req, res) => {
       .map(Number)
       .filter((n) => Number.isInteger(n) && n > 0);
 
+    const cachedTopicSource =
+      Problem.find === mongoose.Model.find ? getCachedProblems() : null;
+
     const [solvedProblemsDocs, topics, allTopicCounts, progressDocs] = await Promise.all([
       solvedNumIds.length > 0
         ? Problem.find({
@@ -758,9 +802,11 @@ router.get('/profile/:username', async (req, res) => {
         .select('name slug iconKey order difficulty description')
         .sort({ order: 1, name: 1 })
         .lean(),
-      Problem.find({ isDeleted: { $ne: true } })
-        .select('topic')
-        .lean(),
+      cachedTopicSource
+        ? Promise.resolve(cachedTopicSource)
+        : Problem.find({ isDeleted: { $ne: true } })
+            .select('topic')
+            .lean(),
       fetchUserProgressDocsSafely(user._id),
     ]);
 

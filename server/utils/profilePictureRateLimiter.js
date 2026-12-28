@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const RateLimitBucket = require('../models/RateLimitBucket');
+const { extractClientIp } = require('./rateLimiter');
 
 const memoryBuckets = new Map();
 
@@ -127,7 +128,7 @@ const profilePictureRateLimiter = async (req, res, next) => {
   try {
     const result = await checkProfilePictureRateLimit({
       userId: req.userId,
-      ip: req.ip || req.headers?.['x-forwarded-for'] || 'unknown',
+      ip: extractClientIp(req),
     });
 
     if (!result.allowed) {

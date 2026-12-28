@@ -46,7 +46,7 @@ Stores registered accounts, handles, OAuth links, personal problem tracking, sec
 | `avatarUrl` | String | `null` | Google OAuth avatar fallback URL (preserved when custom photo is removed) |
 | `profilePicture` | Object | `{ url: null, key: null, updatedAt: null }` | Custom R2 avatar (`key` is stripped from public API responses) |
 | `platformProfiles` | Object | All `''` | Handles for `leetcode`, `codestudio`, `geeksforgeeks`, `interviewbit`, `codechef`, `codeforces`, `hackerrank`, `hackerearth`, `atcoder`, `algomaster` |
-| `email` | String | Required, unique | Registered email address |
+| `email` | String | Required, unique, trimmed, lowercase | Registered email address |
 | `password` | String | Required | Bcrypt password hash (10 salt rounds) |
 | `authProvider` | String | `'local'` | `'local'` or `'google'` |
 | `googleId` | String | Unique, sparse | Google OAuth subject ID (`sub`) |

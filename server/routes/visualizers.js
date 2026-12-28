@@ -7,6 +7,8 @@ const VisualizerCategory = require('../models/VisualizerCategory');
 const Problem = require('../models/Problem');
 const User = require('../models/User');
 const { isR2Configured, getObjectFromR2 } = require('../config/r2');
+const { verifyVisualizerPreviewToken } = require('../utils/tokenSecurity');
+const { escapeRegex } = require('../utils/username');
 
 const DEFAULT_CATEGORIES = [
   'Searching',
@@ -44,34 +46,55 @@ const ensureDefaultCategories = async () => {
 const router = express.Router();
 
 /**
- * Checks whether the request comes from an authenticated admin or staff member.
- * Supports headers (x-auth-token, Authorization) and query parameter (?token=).
+ * Checks whether the request comes from an authenticated admin (via header JWT)
+ * or holds a short-lived single-slug previewToken issued by /api/admin.
+ * Raw full-session JWTs are never accepted via URL query parameters.
  */
-const verifyAdminAccess = async (req) => {
-  let token = req.header('x-auth-token') || req.query.token;
-  if (!token && req.header('authorization')) {
+const verifyAdminAccess = async (req, expectedSlug = '') => {
+  let headerToken = req.header('x-auth-token');
+  if (!headerToken && req.header('authorization')) {
     const parts = req.header('authorization').split(' ');
     if (parts.length === 2 && parts[0].toLowerCase() === 'bearer') {
-      token = parts[1];
+      headerToken = parts[1];
     }
   }
 
-  if (!token) return false;
+  let viewerId = null;
+  let tokenVersion = null;
+  let issuedAt = null;
+
+  if (headerToken) {
+    try {
+      const decoded = jwt.verify(headerToken, process.env.JWT_SECRET);
+      viewerId = decoded.userId || decoded.user?.id || decoded.id;
+      tokenVersion = decoded.tokenVersion;
+      issuedAt = decoded.iat;
+    } catch {
+      return false;
+    }
+  } else {
+    const previewToken = req.query.previewToken;
+    const decodedPreview = verifyVisualizerPreviewToken(previewToken, expectedSlug);
+    if (!decodedPreview) {
+      return false;
+    }
+    viewerId = decodedPreview.viewerId;
+    tokenVersion = decodedPreview.tokenVersion;
+    issuedAt = decodedPreview.iat;
+  }
+
+  if (!viewerId) return false;
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const userId = decoded.userId || decoded.user?.id || decoded.id;
-    if (!userId) return false;
-
-    const user = await User.findById(userId).select('role isActive tokenVersion tokensInvalidBefore').lean();
+    const user = await User.findById(viewerId).select('role isActive tokenVersion tokensInvalidBefore').lean();
     if (!user || user.isActive === false) return false;
 
-    if (typeof decoded.tokenVersion === 'number' && decoded.tokenVersion !== (user.tokenVersion || 0)) {
+    if (typeof tokenVersion === 'number' && tokenVersion !== (user.tokenVersion || 0)) {
       return false;
     }
 
-    if (user.tokensInvalidBefore && decoded.iat) {
-      const issuedAtMs = decoded.iat * 1000;
+    if (user.tokensInvalidBefore && issuedAt) {
+      const issuedAtMs = issuedAt * 1000;
       if (issuedAtMs < new Date(user.tokensInvalidBefore).getTime()) {
         return false;
       }
@@ -118,12 +141,15 @@ router.get('/', async (req, res) => {
     }
 
     if (search) {
-      filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } },
-        { problemTitle: { $regex: search, $options: 'i' } },
-        { tags: { $in: [new RegExp(search, 'i')] } },
-      ];
+      const safeSearch = escapeRegex(String(search).trim());
+      if (safeSearch) {
+        filter.$or = [
+          { name: { $regex: safeSearch, $options: 'i' } },
+          { description: { $regex: safeSearch, $options: 'i' } },
+          { problemTitle: { $regex: safeSearch, $options: 'i' } },
+          { tags: { $in: [new RegExp(safeSearch, 'i')] } },
+        ];
+      }
     }
 
     const visualizers = await Visualizer.find(filter).sort({ order: 1, createdAt: 1 }).lean();
@@ -722,7 +748,7 @@ router.get('/render/:slug', async (req, res) => {
 
     // Access control: if draft, only authorized admins can view
     if (visualizer.status === 'unavailable') {
-      const isAuthorized = await verifyAdminAccess(req);
+      const isAuthorized = await verifyAdminAccess(req, visualizer.slug || slug);
       if (!isAuthorized) {
         return res.status(403).send(`
           <!DOCTYPE html>
@@ -744,7 +770,7 @@ router.get('/render/:slug', async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: https:; sandbox allow-scripts allow-same-origin allow-forms allow-modals;"
+      "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: https:; base-uri 'none'; form-action 'none'; object-src 'none'; sandbox allow-scripts allow-same-origin allow-forms allow-modals;"
     );
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
 

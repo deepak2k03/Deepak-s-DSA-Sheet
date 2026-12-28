@@ -21,10 +21,11 @@ This document describes the authentication flows, JWT session format, token revo
 
 1. The frontend triggers `@react-oauth/google` and submits Google's signed ID token (`{ token }`) to `POST /api/auth/google`.
 2. The backend validates the signature and audience against `GOOGLE_CLIENT_ID` via `google-auth-library`.
-3. If `ENFORCE_EMAIL_VERIFICATION=true`, unverified Google emails are rejected (`403`).
+3. If `ENFORCE_EMAIL_VERIFICATION=true`, unverified Google accounts are rejected on login/creation; existing unlinked accounts **always** require `email_verified: true` from Google before automatic account linking is permitted.
 4. **Account Linking & Provisioning**:
-   - Existing account matched by `email`: links `googleId`, sets `emailVerified = true`, and populates `avatarUrl` only if previously empty (**never overwrites custom `profilePicture`**).
-   - New user: provisions an account with a collision-free unique handle (`generateUniqueUsername`), `authProvider: 'google'`, and Google `avatarUrl`.
+   - Disabled existing accounts (`!user.isActive`) are rejected (`403`) before any profile fields are updated.
+   - Existing active account matched case-insensitively by `email`: links `googleId`, sets `emailVerified = true`, and populates `avatarUrl` only if previously empty (**never overwrites custom `profilePicture`**).
+   - New user: provisions an account with normalized lowercase `email`, a collision-free unique handle (`generateUniqueUsername`), `authProvider: 'google'`, and Google `avatarUrl`.
 
 ---
 
