@@ -51,14 +51,14 @@ This reference specifies all REST endpoints exposed by the **DSA Sheet** Express
 | `POST` | `/api/auth/verify-email` | Public | Verify email ownership with `{ email, token }`. |
 | `POST` | `/api/auth/request-password-reset` | Public | Dispatch a 15-minute password reset email (`{ email }`); returns a generic success message. |
 | `POST` | `/api/auth/reset-password/:token` | Public | Reset password with `{ newPassword }` (`>= 8` chars), incrementing `tokenVersion`. |
-| `GET` | `/api/auth/me` | Auth | Return sanitized authenticated user, `problemProgress`, solved counts, notes, and revisions. |
+| `GET` | `/api/auth/me` | Auth | Return sanitized authenticated user, unified manual+verified `solvedHistory`, streaks (`currentStreak`, `maxStreak`), `problemProgress`, solved counts, notes, and revisions. |
 | `GET` | `/api/auth/username-available` | Public | Check handle validity and availability (`?username=...`). |
 | `PATCH` | `/api/auth/username` | Auth | Update the authenticated user's handle (`{ username }`). |
 | `PATCH` | `/api/auth/platform-profiles` | Auth | Save or clear external coding handles (`{ platform, username }` or `{ platformProfiles }`). |
-| `GET` | `/api/auth/leaderboard` | Public | Return ranked learners (verified-only scores), top-3 podium, summary metrics, and sanitized avatars. |
+| `GET` | `/api/auth/leaderboard` | Public | Return ranked learners (verified-only scores, combined manual+verified streaks), top-3 podium, summary metrics, and sanitized avatars. |
 | `GET` | `/api/auth/stats/:username` | API Key | Return difficulty-wise solved/total counts guarded by `x-api-key: <CAREERQUANT_API_KEY>` & strict CORS. |
-| `GET` | `/api/auth/profile/:username` | Public | Return sanitized public profile and topic-wise solved breakdown for a learner. |
-| `GET` | `/api/auth/profile/:username/submissions` | Public | Return reverse-chronological submission history (`?page=1&limit=10`, max `50`) enriched with problem, topic, verification provenance, and pagination metadata. |
+| `GET` | `/api/auth/profile/:username` | Public | Return sanitized public profile, unified manual+verified `solvedHistory` & streaks, and topic-wise solved breakdown for a learner. |
+| `GET` | `/api/auth/profile/:username/submissions` | Public | Return reverse-chronological submission history (`?page=1&limit=10`, max `50`) with optional read-only filters (`search`, `platform`, `status`, `dateFrom`, `dateTo`, `sort`), `availablePlatforms`, problem/topic metadata, verification provenance, and pagination. |
 
 <details>
 <summary>Example: Auth Session Response & Stats API Payload</summary>
@@ -118,7 +118,7 @@ This reference specifies all REST endpoints exposed by the **DSA Sheet** Express
 | `GET` | `/api/problems/:topic` | Public | Fetch active problems matching normalized `getCanonicalTopicSlug(topic)`. |
 | `GET` | `/api/problems/:problemId/verification` | Auth | Fetch problem completion state, `externalReferences`, and saved `ProblemVerificationEvidence`. |
 | `POST` | `/api/problems/:problemId/verify` | Auth | Live-verify acceptance within last 24h for a single problem via connected LeetCode/GFG/Codeforces account. |
-| `POST` | `/api/problems/sync` | Auth | Toggle `SELF_REPORTED` solve for non-LC/GFG/CF problems, or untick any completed problem (`403 VERIFICATION_REQUIRED` for unverified LC/GFG/CF). |
+| `POST` | `/api/problems/sync` | Auth | Toggle `SELF_REPORTED` solve for non-LC/GFG/CF problems, or untick any completed problem (`403 VERIFICATION_REQUIRED` for unverified LC/GFG/CF), refreshing `solvedHistory` and invalidating leaderboard cache. |
 | `POST` | `/api/problems/sync-revision` | Auth | Toggle a problem inside `User.revisionProblems`. |
 | `POST` | `/api/problems/sync-note` | Auth | Create, update, or clear a personal markdown note in `User.problemNotes`. |
 
@@ -136,11 +136,12 @@ This reference specifies all REST endpoints exposed by the **DSA Sheet** Express
 
 ---
 
-## 6. Topics (`/api/topics`)
+## 6. Topics & Resume Progress (`/api/topics`, `/api/progress`)
 
 | Method | Endpoint | Access | Description |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/topics` | Public | Return all active, non-deleted topics sorted by `order` with computed problem counts. |
+| `GET` | `/api/topics` | Public | Return all active, non-deleted topics sorted by `order` with computed `problemCount` and `firstProblemId`. |
+| `GET` | `/api/progress/resume` | Auth | Return overall sheet progress (`solved`, `total`, `percentage`), `learningState` (`NOT_STARTED \| IN_PROGRESS \| CONTINUE_NEXT_TOPIC \| COMPLETED \| EMPTY`), `ctaLabel`, `hasReliableActivity`, `recommendedTopic`, up to 5 `recentTopics`, and per-topic `topicProgress` map. |
 
 ---
 
@@ -164,7 +165,7 @@ All routes under `/api/admin` require both `auth` and `adminOnly` middlewares, a
 
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
-| `GET` | `/api/admin/overview` | Aggregate user, topic, problem, visualizer counts, active POTD, and 7-day trend metrics. |
+| `GET` | `/api/admin/overview` | Aggregate user, active user, admin, topic, problem, visualizer, solved, and pending verification counts; active POTD; configurable timeframe trends (`?days=7\|14\|30` including `solvesByDay`, `newUsersByDay`, `activeUsersByDay`, KPI sparklines, `topTopics`); and recent platform/verification activity events. |
 | `GET` | `/api/admin/audit-logs` | Paginated timeline of admin mutations with actor email, action, entity, IP, and JSON metadata. |
 
 ### 8.2 Topics & Problem Bank
@@ -194,8 +195,8 @@ All routes under `/api/admin` require both `auth` and `adminOnly` middlewares, a
 | `POST` | `/api/admin/visualizers/categories` | Create a visualizer category. |
 | `DELETE` | `/api/admin/visualizers/categories/:id` | Delete a custom category. |
 | `GET` | `/api/admin/visualizers` | List all visualizers (Algorithms, Data Structures, Sheet Problems) including R2 status. |
-| `POST` | `/api/admin/visualizers` / `/upload` | Create visualizer and upload HTML bundle (`multipart/form-data` or code payload). |
-| `PUT` | `/api/admin/visualizers/:id` | Update visualizer metadata, parameters, and optional HTML file replacement (JSON or multipart). |
+| `POST` | `/api/admin/visualizers` / `/upload` | Create visualizer (metadata, optional `previewPreset` card thumbnail override) and upload HTML bundle (`multipart/form-data` or code payload). |
+| `PUT` | `/api/admin/visualizers/:id` | Update visualizer metadata, parameters, `previewPreset`, and optional HTML file replacement (JSON or multipart). |
 | `PUT` | `/api/admin/visualizers/:id/upload` | Replace standalone HTML animation file in R2. |
 | `PATCH` | `/api/admin/visualizers/:id/status` | Toggle visibility status (`available` / `unavailable`). |
 | `POST` | `/api/admin/visualizers/:idOrSlug/preview-token` | Issue a 5-minute single-slug draft `previewToken` for iframe rendering. |

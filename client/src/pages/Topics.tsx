@@ -1,270 +1,356 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Filter, Search } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import AnimatedBackground from '../components/AnimatedBackground';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertCircle, RefreshCw } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import Footer from '../components/Footer';
-import { apiUrl } from '../config';
-import { defaultTopics, getTopicIcon, type TopicDefinition } from '../data/topics';
-import { getStoredToken } from '../utils/auth';
+import { TopicsEmptyState } from '../components/topics/TopicsEmptyState';
+import { TopicsGrid } from '../components/topics/TopicsGrid';
+import { TopicsHeader } from '../components/topics/TopicsHeader';
+import { TopicsSkeleton } from '../components/topics/TopicsSkeleton';
+import { TopicsToolbar } from '../components/topics/TopicsToolbar';
+import { useToast } from '../contexts/ToastContext';
+import { defaultTopics, type TopicDefinition } from '../data/topics';
+import { AUTH_STATE_EVENT, getStoredToken, getStoredUser } from '../utils/auth';
+import {
+  fetchResumeProgress,
+  ProgressFetchError,
+  type ResumeProgressResponse,
+  type ResumeTopicEntry,
+} from '../utils/progressApi';
 import { fetchPublicTopics } from '../utils/topicApi';
+import {
+  filterTopicEntries,
+  type TopicCompletionStatusFilter,
+} from '../utils/topicMeta';
 import { getCanonicalTopicSlug } from '../utils/topics';
 
-const TOPICS_BATCH_SIZE = 12;
 const TOPICS_CACHE_KEY = 'dsa_public_topics_cache';
 
-const difficultyStyle: Record<string, string> = {
-  Easy: 'text-emerald-700 bg-emerald-50 border border-emerald-200 dark:text-emerald-400 dark:bg-emerald-950/30 dark:border-emerald-900/30',
-  Medium: 'text-amber-700 bg-amber-50 border border-amber-200 dark:text-amber-400 dark:bg-amber-950/30 dark:border-amber-900/30',
-  Hard: 'text-rose-700 bg-rose-50 border border-rose-200 dark:text-rose-400 dark:bg-rose-950/30 dark:border-rose-900/30',
+const readCachedTopics = (): TopicDefinition[] => {
+  try {
+    const cached = sessionStorage.getItem(TOPICS_CACHE_KEY);
+    if (cached) {
+      const parsed = JSON.parse(cached);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch {
+    // Ignore storage parse/access errors
+  }
+  return [];
 };
 
 const TopicsPage: React.FC = () => {
+  const navigate = useNavigate();
+  const { showToast } = useToast();
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const progressRequestIdRef = useRef(0);
+  const progressAbortRef = useRef<AbortController | null>(null);
+
+  const [topics, setTopics] = useState<TopicDefinition[]>(() => readCachedTopics());
+  const [loadingTopics, setLoadingTopics] = useState(() => topics.length === 0);
+  const [topicsError, setTopicsError] = useState<string | null>(null);
+
+  const [authToken, setAuthToken] = useState<string | null>(() => getStoredToken());
+  const [authUserIdentity, setAuthUserIdentity] = useState<string>(() => {
+    const user = getStoredUser();
+    return user?.id || user?.username || user?.email || '';
+  });
+
+  const [resumeData, setResumeData] = useState<ResumeProgressResponse | null>(null);
+  const [loadingProgress, setLoadingProgress] = useState<boolean>(() => Boolean(getStoredToken()));
+  const [progressError, setProgressError] = useState<string | null>(null);
+
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedDifficulty, setSelectedDifficulty] = useState<string | null>(null);
-  const [topics, setTopics] = useState<TopicDefinition[]>(() => {
+  const [selectedDifficulty, setSelectedDifficulty] = useState<string>('All');
+  const [completionStatus, setCompletionStatus] = useState<TopicCompletionStatusFilter>('all');
+  const [resumeDropdownOpen, setResumeDropdownOpen] = useState(false);
+
+  const loadTopics = useCallback(async () => {
     try {
-      const cached = sessionStorage.getItem(TOPICS_CACHE_KEY);
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      setTopicsError(null);
+      const data = await fetchPublicTopics();
+      setTopics(data);
+      try {
+        sessionStorage.setItem(TOPICS_CACHE_KEY, JSON.stringify(data));
+      } catch {
+        // Ignore session cache errors
       }
     } catch {
-      // Ignore cache read errors
+      if (topics.length === 0) {
+        setTopics(defaultTopics);
+        setTopicsError('Could not refresh topic catalog from the server.');
+      }
+    } finally {
+      setLoadingTopics(false);
     }
-    return [];
-  });
-  const [solvedByTopic, setSolvedByTopic] = useState<Record<string, number>>({});
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [loading, setLoading] = useState(() => topics.length === 0);
-  const [visibleCount, setVisibleCount] = useState(TOPICS_BATCH_SIZE);
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  }, [topics.length]);
 
-  useEffect(() => {
-    let isMounted = true;
+  const loadPersonalizedProgress = useCallback(
+    async (token: string | null, options?: { silent?: boolean }) => {
+      progressAbortRef.current?.abort();
 
-    // Load topics immediately without blocking on user progress
-    fetchPublicTopics()
-      .catch(() => defaultTopics)
-      .then((topicsData) => {
-        if (!isMounted) return;
-        setTopics(topicsData);
-        setLoading(false);
-        try {
-          sessionStorage.setItem(TOPICS_CACHE_KEY, JSON.stringify(topicsData));
-        } catch {
-          // Ignore cache write errors
+      if (!token) {
+        setResumeData(null);
+        setProgressError(null);
+        setLoadingProgress(false);
+        return;
+      }
+
+      const reqId = ++progressRequestIdRef.current;
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      progressAbortRef.current = controller;
+
+      if (!options?.silent) {
+        setLoadingProgress(true);
+      }
+      setProgressError(null);
+
+      try {
+        const data = await fetchResumeProgress(token, controller?.signal);
+        if (reqId !== progressRequestIdRef.current) return;
+        setResumeData(data);
+        setProgressError(null);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (reqId !== progressRequestIdRef.current) return;
+
+        if (err instanceof ProgressFetchError && err.status === 401) {
+          setResumeData(null);
+          setAuthToken(null);
+          setProgressError(null);
+        } else {
+          setProgressError(
+            err instanceof Error ? err.message : 'Unable to sync learning progress.'
+          );
         }
-      });
-
-    // Lazy-load user solved progress in the background
-    const token = getStoredToken();
-    if (token) {
-      Promise.all([
-        fetch(apiUrl('/api/auth/me'), { headers: { 'x-auth-token': token } }).catch(() => null),
-        fetch(apiUrl('/api/problems/all')).catch(() => null),
-      ]).then(async ([userRes, problemsRes]) => {
-        if (!isMounted || !userRes?.ok || !problemsRes?.ok) return;
-        try {
-          const [userData, problemsData] = await Promise.all([userRes.json(), problemsRes.json()]);
-          if (!isMounted) return;
-          const solvedSet = new Set((userData.solvedProblems || []).map(String));
-          const counts: Record<string, number> = {};
-          if (Array.isArray(problemsData)) {
-            for (const prob of problemsData) {
-              if (solvedSet.has(String(prob.id))) {
-                const slug = getCanonicalTopicSlug(prob.topic || '');
-                if (slug) counts[slug] = (counts[slug] || 0) + 1;
-              }
-            }
-          }
-          setSolvedByTopic(counts);
-          setIsAuthenticated(true);
-        } catch {
-          // Ignore progress parse errors
+      } finally {
+        if (reqId === progressRequestIdRef.current) {
+          setLoadingProgress(false);
         }
-      });
-    }
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  const filtered = useMemo(
-    () =>
-      topics.filter(
-        ({ name, difficulty }) =>
-          name.toLowerCase().includes(searchQuery.toLowerCase()) &&
-          (!selectedDifficulty || difficulty === selectedDifficulty)
-      ),
-    [topics, searchQuery, selectedDifficulty]
+      }
+    },
+    []
   );
 
-  // Reset batch window when search/difficulty filter changes
+  // Sync account switches & logout instantaneously without stale cross-user leakage
   useEffect(() => {
-    setVisibleCount(TOPICS_BATCH_SIZE);
-  }, [searchQuery, selectedDifficulty]);
+    const syncAuthSession = () => {
+      const nextToken = getStoredToken();
+      const nextUser = getStoredUser();
+      const nextIdentity = nextUser?.id || nextUser?.username || nextUser?.email || '';
 
-  const shown = useMemo(() => filtered.slice(0, visibleCount), [filtered, visibleCount]);
-  const hasMore = visibleCount < filtered.length;
+      if (!nextToken || nextIdentity !== authUserIdentity) {
+        setResumeData(null);
+        setResumeDropdownOpen(false);
+      }
+      setAuthToken(nextToken);
+      setAuthUserIdentity(nextIdentity);
+    };
 
-  // Progressive lazy loading via IntersectionObserver
+    window.addEventListener('storage', syncAuthSession);
+    window.addEventListener(AUTH_STATE_EVENT, syncAuthSession);
+    return () => {
+      window.removeEventListener('storage', syncAuthSession);
+      window.removeEventListener(AUTH_STATE_EVENT, syncAuthSession);
+    };
+  }, [authUserIdentity]);
+
   useEffect(() => {
-    if (loading || !hasMore) return;
-    const node = sentinelRef.current;
-    if (!node || typeof IntersectionObserver === 'undefined') return;
+    loadTopics();
+  }, [loadTopics]);
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setVisibleCount((prev) => Math.min(prev + TOPICS_BATCH_SIZE, filtered.length));
-        }
-      },
-      { rootMargin: '200px' }
-    );
+  useEffect(() => {
+    loadPersonalizedProgress(authToken);
+    return () => {
+      progressAbortRef.current?.abort();
+    };
+  }, [authToken, authUserIdentity, loadPersonalizedProgress]);
 
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [loading, hasMore, filtered.length]);
+  // Revalidate silently when returning to a stale tab without polling
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && authToken) {
+        loadPersonalizedProgress(authToken, { silent: Boolean(resumeData) });
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [authToken, resumeData, loadPersonalizedProgress]);
+
+  // Global "/" shortcut focuses search input cleanly when not already editing
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isEditable =
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.tagName === 'SELECT' ||
+        Boolean(target?.isContentEditable);
+
+      if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey && !isEditable) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // Guest / public fallback calculations when user is not logged in
+  const fallbackOverall = useMemo(() => {
+    const total = topics.reduce((sum, t) => sum + (t.problemCount || 0), 0);
+    return { solved: 0, total, percentage: 0 };
+  }, [topics]);
+
+  const fallbackFirstTopic = useMemo(() => {
+    const available = topics.find((t) => (t.problemCount || 0) > 0);
+    if (!available) return null;
+    const slug = getCanonicalTopicSlug(available.slug);
+    const problemSuffix = available.firstProblemId
+      ? `?resumeProblem=${available.firstProblemId}`
+      : '';
+    return {
+      targetPath: `/topic/${slug}${problemSuffix}`,
+      slug,
+    };
+  }, [topics]);
+
+  const overallProgress = resumeData?.overallProgress || fallbackOverall;
+  const learningState = resumeData
+    ? resumeData.learningState
+    : fallbackOverall.total > 0
+      ? 'NOT_STARTED'
+      : 'EMPTY';
+  const ctaLabel = resumeData
+    ? resumeData.ctaLabel
+    : fallbackOverall.total > 0
+      ? 'Start learning'
+      : 'No problems available';
+  const recentTopics = resumeData?.recentTopics || [];
+  const hasReliableActivity = Boolean(resumeData?.hasReliableActivity);
+
+  const getTopicProgress = useCallback(
+    (topic: TopicDefinition) => {
+      const canonicalSlug = getCanonicalTopicSlug(topic.slug);
+      const fromServer =
+        resumeData?.topicProgress?.[canonicalSlug] ||
+        resumeData?.topicProgress?.[topic.slug];
+      if (fromServer) {
+        return {
+          solved: fromServer.solved,
+          total: fromServer.total,
+        };
+      }
+      return {
+        solved: 0,
+        total: topic.problemCount || 0,
+      };
+    },
+    [resumeData]
+  );
+
+  const filteredTopics = useMemo(
+    () =>
+      filterTopicEntries(topics, {
+        searchQuery,
+        difficulty: selectedDifficulty,
+        completionStatus,
+        getProgress: getTopicProgress,
+      }),
+    [topics, searchQuery, selectedDifficulty, completionStatus, getTopicProgress]
+  );
+
+  const handleClearFilters = useCallback(() => {
+    setSearchQuery('');
+    setSelectedDifficulty('All');
+    setCompletionStatus('all');
+  }, []);
+
+  const handleResumePrimaryClick = useCallback(() => {
+    setResumeDropdownOpen(false);
+    if (authToken && !resumeData) {
+      showToast('Unable to determine your next problem. Please retry loading progress.', 'error');
+      return;
+    }
+
+    const target = resumeData?.recommendedTopic?.targetPath || fallbackFirstTopic?.targetPath;
+    if (!target) {
+      showToast('No available topics or problems found yet.', 'error');
+      return;
+    }
+    navigate(target);
+  }, [authToken, resumeData, fallbackFirstTopic, navigate, showToast]);
+
+  const handleSelectRecentTopic = useCallback(
+    (topic: ResumeTopicEntry) => {
+      setResumeDropdownOpen(false);
+      if (!topic.targetPath) {
+        showToast('Could not open the selected topic.', 'error');
+        return;
+      }
+      navigate(topic.targetPath);
+    },
+    [navigate, showToast]
+  );
 
   return (
-    <div className="page-shell">
-      <AnimatedBackground />
-      <main className="page-wrap py-10 sm:py-14">
-        <header className="border-b border-[var(--border-subtle)] pb-8 mb-8 flex flex-col md:flex-row md:items-end justify-between gap-6">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight text-[var(--text-primary)] sm:text-4xl">Topics</h1>
-            <p className="mt-2 text-lg text-[var(--text-secondary)]">A deliberate collection of core DSA patterns.</p>
-          </div>
-          <p className="text-sm font-medium text-[var(--text-muted)]">{topics.length || '—'} tracks available</p>
-        </header>
+    <div className="topics-page-shell min-h-[calc(100vh-68px)] flex flex-col">
+      <main className="page-wrap flex-1 pt-8 sm:pt-9 pb-16">
+        <TopicsHeader
+          totalTopicsCount={loadingTopics && topics.length === 0 ? null : topics.length}
+          overallProgress={overallProgress}
+          learningState={learningState}
+          ctaLabel={ctaLabel}
+          recentTopics={recentTopics}
+          hasReliableActivity={hasReliableActivity}
+          loadingTopics={loadingTopics}
+          loadingProgress={Boolean(authToken) && loadingProgress && !resumeData && !progressError}
+          dropdownOpen={resumeDropdownOpen}
+          onToggleDropdown={() => setResumeDropdownOpen((prev) => !prev)}
+          onCloseDropdown={() => setResumeDropdownOpen(false)}
+          onPrimaryClick={handleResumePrimaryClick}
+          onSelectTopic={handleSelectRecentTopic}
+        />
 
-        {/* Filters */}
-        <div className="flex flex-col gap-4 sm:flex-row mb-8">
-          <label className="relative flex-1 block">
-            <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-            <input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search topics..."
-              className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] py-2.5 pl-10 pr-4 text-sm outline-none transition-colors focus:border-[var(--text-primary)] focus:ring-1 focus:ring-[var(--text-primary)]"
-            />
-          </label>
-          <div className="flex gap-2">
-            {['Easy', 'Medium', 'Hard'].map((diff) => (
-              <button
-                onClick={() => setSelectedDifficulty(selectedDifficulty === diff ? null : diff)}
-                key={diff}
-                className={`rounded-lg px-4 py-2.5 text-sm font-medium border transition-colors ${
-                  selectedDifficulty === diff
-                    ? 'border-[var(--text-primary)] bg-[var(--text-primary)] text-[var(--text-inverted)]'
-                    : 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)]'
-                }`}
-              >
-                {diff}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Content */}
-        {loading ? (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-            {Array.from({ length: TOPICS_BATCH_SIZE }).map((_, i) => (
-              <div
-                key={i}
-                className="h-48 animate-pulse rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-6 flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <div className="h-10 w-10 rounded-lg bg-[var(--bg-surface-muted)]" />
-                    <div className="h-5 w-14 rounded-md bg-[var(--bg-surface-muted)]" />
-                  </div>
-                  <div className="h-5 w-2/3 rounded bg-[var(--bg-surface-muted)] mb-2" />
-                  <div className="h-3.5 w-full rounded bg-[var(--bg-surface-muted)] mb-1.5" />
-                  <div className="h-3.5 w-4/5 rounded bg-[var(--bg-surface-muted)]" />
-                </div>
-                <div className="h-4 w-24 rounded bg-[var(--bg-surface-muted)]" />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <>
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-              {shown.map((topic) => {
-                const total = topic.problemCount || 0;
-                const solvedCount = solvedByTopic[getCanonicalTopicSlug(topic.slug)] || 0;
-                const pct = total > 0 ? Math.min(100, Math.round((solvedCount / total) * 100)) : 0;
-
-                return (
-                  <Link
-                    key={topic.id || topic.slug}
-                    to={`/topic/${topic.slug}`}
-                    className="group flex flex-col rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-sm)] transition-colors hover:border-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]"
-                  >
-                    <div className="flex items-start justify-between mb-4">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--bg-surface-muted)] text-[var(--text-primary)]">
-                        {getTopicIcon(topic.iconKey)}
-                      </div>
-                      <span className={`rounded-md px-2 py-1 text-xs font-semibold ${difficultyStyle[topic.difficulty]}`}>
-                        {topic.difficulty}
-                      </span>
-                    </div>
-                    <h2 className="text-lg font-semibold text-[var(--text-primary)]">{topic.name}</h2>
-                    <p className="mt-1 text-sm text-[var(--text-secondary)] line-clamp-2 mb-4 flex-1">
-                      {topic.description}
-                    </p>
-
-                    {isAuthenticated && total > 0 && (
-                      <div className="mb-3">
-                        <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--text-muted)] mb-1">
-                          <span>
-                            {solvedCount} / {total} solved
-                          </span>
-                          <span className="text-emerald-600 dark:text-emerald-400">{pct}%</span>
-                        </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-inset)] transition-colors group-hover:bg-[var(--border-default)] dark:group-hover:bg-[var(--border-strong)]">
-                          <div
-                            className="h-full rounded-full bg-emerald-500 transition-all duration-500"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-4 mt-auto">
-                      <span className="text-sm text-[var(--text-muted)] font-medium">{total} problems</span>
-                      <span className="flex items-center gap-1 text-[var(--text-primary)] text-sm font-medium opacity-0 -translate-x-2 transition-all group-hover:opacity-100 group-hover:translate-x-0">
-                        Open <ArrowRight size={16} />
-                      </span>
-                    </div>
-                  </Link>
-                );
-              })}
+        {(progressError || topicsError) && (
+          <div
+            role="alert"
+            className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[var(--topic-card-border)] bg-[var(--topic-card-bg)] px-4 py-3 text-[13.5px] text-[var(--topic-text-secondary)]"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <AlertCircle size={16} className="text-[var(--topic-diff-hard)] shrink-0" />
+              <span className="truncate">{progressError || topicsError}</span>
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (topicsError) loadTopics();
+                if (progressError && authToken) loadPersonalizedProgress(authToken);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--topic-input-border)] bg-[var(--topic-badge-bg)] px-3 py-1.5 text-[12.5px] font-medium text-[var(--topic-text-primary)] hover:border-[var(--topic-card-hover-border)] transition-colors shrink-0"
+            >
+              <RefreshCw size={13} />
+              <span>Retry</span>
+            </button>
+          </div>
+        )}
 
-            {hasMore && (
-              <div ref={sentinelRef} className="mt-8 flex justify-center">
-                <button
-                  type="button"
-                  onClick={() => setVisibleCount((prev) => Math.min(prev + TOPICS_BATCH_SIZE, filtered.length))}
-                  className="button-secondary text-xs font-semibold !py-2 !px-5"
-                >
-                  Load more topics ({filtered.length - visibleCount} remaining)
-                </button>
-              </div>
-            )}
+        <TopicsToolbar
+          searchQuery={searchQuery}
+          onChangeSearch={setSearchQuery}
+          searchInputRef={searchInputRef}
+          difficulty={selectedDifficulty}
+          onChangeDifficulty={setSelectedDifficulty}
+          completionStatus={completionStatus}
+          onChangeCompletionStatus={setCompletionStatus}
+          onStatusMenuOpen={() => setResumeDropdownOpen(false)}
+        />
 
-            {!filtered.length && (
-              <div className="py-24 text-center rounded-xl border border-dashed border-[var(--border-strong)]">
-                <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-lg bg-[var(--bg-surface-muted)] text-[var(--text-muted)]">
-                  <Filter size={20} />
-                </span>
-                <h2 className="mt-4 font-semibold text-[var(--text-primary)]">No matching topics</h2>
-                <p className="mt-1 text-sm text-[var(--text-secondary)]">Try another search or difficulty.</p>
-              </div>
-            )}
-          </>
+        {loadingTopics && topics.length === 0 ? (
+          <TopicsSkeleton />
+        ) : filteredTopics.length === 0 ? (
+          <TopicsEmptyState onClearFilters={handleClearFilters} />
+        ) : (
+          <TopicsGrid topics={filteredTopics} getProgress={getTopicProgress} />
         )}
       </main>
       <Footer />

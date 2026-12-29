@@ -93,14 +93,15 @@ graph TD
 | `/api/auth` | `routes/auth.js` | Local signup/login, Google OAuth, password recovery, user profiles, leaderboard, and Stats API |
 | `/api/users` | `routes/users.js` | Authenticated WebP profile picture upload (`PUT`) and removal (`DELETE`) |
 | `/api/coding-profiles` | `routes/codingProfiles.js` | Linked LeetCode/GFG/Codeforces connections and bio ownership challenges |
-| `/api/problems` | `routes/problems.js` | Problem catalog, POTD resolution, single-problem verification, personal progress sync, notes, and revisions |
-| `/api/topics` | `routes/topics.js` | Public active topic catalog ordered by display index |
+| `/api/problems` | `routes/problems.js` | Problem catalog, POTD resolution, single-problem verification, personal progress sync, topic solve activity updates, notes, and revisions |
+| `/api/progress` | `routes/progress.js` | Authenticated global/per-topic progress summary & deterministic Resume Learning recommendation |
+| `/api/topics` | `routes/topics.js` | Public active topic catalog ordered by display index with problem counts and first problem IDs |
 | `/api/visualizers` | `routes/visualizers.js` | 3-pillar visualizer catalog, categories, stats, and sandboxed HTML streaming |
 | `/api/admin` | `routes/admin.js` | Privileged CRUD, leaderboard settings, verification controls, R2 uploads, and audit logs |
 
 ### 2.3 Data & Storage Tier
 
-- **MongoDB Atlas**: Primary data store across 15 Mongoose collections covering users, curriculum content, verification evidence, operational settings, TTL rate-limit buckets, and retry queues.
+- **MongoDB Atlas**: Primary data store across 16 Mongoose collections covering users, curriculum content, verification evidence, per-topic learning activity, operational settings, TTL rate-limit buckets, and retry queues.
 - **In-Memory Caching**:
   - `utils/problemCache.js` caches non-deleted catalog queries.
   - `utils/leaderboardCache.js` caches computed rankings using admin-configurable TTL duration (`Settings`).
@@ -141,7 +142,8 @@ flowchart LR
     Verified --> Board["Counts Toward Verified Leaderboard Score"]
 ```
 
-- Manually toggling non-verified problems updates personal `User.solvedProblems` without inflating leaderboard rank.
+- Manually toggling non-verified problems updates personal `User.solvedProblems`, `User.solvedHistory` (heatmap), and daily streak calculations without inflating leaderboard solved counts or rank.
+- Verified completions update `UserProblemProgress`, persist/merge into `User.solvedHistory`, and contribute to both verified leaderboard rankings and unified manual+verified streaks/heatmaps.
 - Attempting to tick unverified LeetCode, GeeksforGeeks, or Codeforces problems on `POST /api/problems/sync` is blocked with `403 VERIFICATION_REQUIRED`.
 - Unticking a verified problem resets `leaderboardEligible` and records submission IDs in `resetSubmissionIds` so re-ticking requires a fresh solve within the configured acceptance window.
 - User level progression is calculated deterministically from verified solved counts:

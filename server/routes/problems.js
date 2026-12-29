@@ -14,6 +14,10 @@ const {
   setCachedProblems,
 } = require('../utils/problemCache');
 const { clearLeaderboardCache } = require('../utils/leaderboardCache');
+const {
+  recordTopicSolveActivity,
+  recomputeTopicActivityForUser,
+} = require('../services/topicActivityService');
 const { getCanonicalTopicSlug } = require('../utils/topics');
 const {
   extractExternalReferencesFromUrl,
@@ -255,7 +259,7 @@ router.post('/sync', auth, async (req, res) => {
 
     const idStr = String(problemId);
     const numericId = Number(idStr);
-    const problem = await Problem.findOne({ id: numericId, isDeleted: { $ne: true } }).select('id link externalReferences');
+    const problem = await Problem.findOne({ id: numericId, isDeleted: { $ne: true } }).select('id topic link externalReferences');
     if (!problem) return res.status(404).json({ msg: 'Problem not found' });
 
     const verificationRequired = requiresExternalVerification(problem);
@@ -282,6 +286,8 @@ router.post('/sync', auth, async (req, res) => {
       User.findByIdAndUpdate === mongoose.Model.findByIdAndUpdate;
 
     let updatedUser;
+    const syncTimestamp = new Date();
+    let didAddSolve = false;
 
     if (isSolved) {
       if (useAtomicUserUpdate) {
@@ -316,19 +322,21 @@ router.post('/sync', auth, async (req, res) => {
           { _id: req.userId, solvedProblems: { $ne: idStr } },
           {
             $addToSet: { solvedProblems: idStr },
-            $push: { solvedHistory: { problemId: idStr, solvedAt: new Date() } },
+            $push: { solvedHistory: { problemId: idStr, solvedAt: syncTimestamp } },
           },
           { new: true }
         );
+        didAddSolve = Boolean(updatedUser);
       } else {
         updatedUser = await User.findByIdAndUpdate(
           req.userId,
           {
             $addToSet: { solvedProblems: idStr },
-            $push: { solvedHistory: { problemId: idStr, solvedAt: new Date() } },
+            $push: { solvedHistory: { problemId: idStr, solvedAt: syncTimestamp } },
           },
           { new: true }
         );
+        didAddSolve = true;
       }
       if (!updatedUser) {
         updatedUser = await User.findById(req.userId);
@@ -388,17 +396,13 @@ router.post('/sync', auth, async (req, res) => {
         recentSubmissionCache.delete(`${req.userId}:LEETCODE`);
         recentSubmissionCache.delete(`${req.userId}:GFG`);
         recentSubmissionCache.delete(`${req.userId}:CODEFORCES`);
-
-        if (hasVerifiedCompletion) {
-          clearLeaderboardCache();
-        }
       } else {
         await UserProblemProgress.findOneAndUpdate(
           { userId: req.userId, problemId: numericId },
           {
             $set: {
               personalCompletionStatus: hasVerifiedCompletion ? 'VERIFIED' : 'SELF_REPORTED',
-              completedAt: existingProgress?.completedAt || new Date(),
+              completedAt: existingProgress?.completedAt || syncTimestamp,
             },
             $setOnInsert: {
               verificationStatus: 'UNVERIFIED',
@@ -411,6 +415,25 @@ router.post('/sync', auth, async (req, res) => {
         );
       }
     }
+
+    if (isSolved) {
+      await recomputeTopicActivityForUser({
+        userId: req.userId,
+        topic: problem.topic,
+        userDoc: updatedUser,
+      });
+    } else if (didAddSolve) {
+      await recordTopicSolveActivity({
+        userId: req.userId,
+        problemId: numericId,
+        topic: problem.topic,
+        solvedAt: syncTimestamp,
+        source: 'manual',
+      });
+    }
+
+    // Manual and verified streak changes affect leaderboard streak metrics immediately
+    clearLeaderboardCache();
 
     res.json(updatedUser.solvedProblems);
   } catch (err) {

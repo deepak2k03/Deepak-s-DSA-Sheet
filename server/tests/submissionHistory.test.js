@@ -9,6 +9,8 @@ const {
   DEFAULT_SUBMISSIONS_LIMIT,
   MAX_SUBMISSIONS_LIMIT,
   parseSubmissionPaging,
+  extractSubmissionPlatforms,
+  filterAndSortSubmissionEntries,
   buildSubmissionHistoryEntries,
   paginateSubmissions,
 } = require('../utils/submissionHistory');
@@ -257,6 +259,22 @@ describe('submissionHistory utility & GET /api/auth/profile/:username/submission
       assert.equal(page2Res.body.items.length, 5);
       assert.equal(page2Res.body.items[0].problemId, 5);
       assert.equal(page2Res.body.items[4].problemId, 1);
+      assert.deepEqual(page2Res.body.availablePlatforms, ['LEETCODE', 'MANUAL']);
+
+      const verifiedOnlyRes = await invoke('alice', { status: 'verified', platform: 'LEETCODE' });
+      assert.equal(verifiedOnlyRes.statusCode, 200);
+      assert.equal(verifiedOnlyRes.body.total, 1);
+      assert.equal(verifiedOnlyRes.body.items[0].problemId, 15);
+
+      const oldestRes = await invoke('alice', { sort: 'oldest', search: 'Problem 1' });
+      assert.equal(oldestRes.statusCode, 200);
+      assert.equal(oldestRes.body.items[0].problemId, 1);
+
+      const invalidDateRes = await invoke('alice', {
+        dateFrom: '2026-12-20',
+        dateTo: '2026-12-10',
+      });
+      assert.equal(invalidDateRes.statusCode, 400);
     } finally {
       User.findOne = origUserFindOne;
       Problem.find = origProblemFind;
@@ -264,5 +282,45 @@ describe('submissionHistory utility & GET /api/auth/profile/:username/submission
       UserProblemProgress.find = origProgressFind;
       ProblemVerificationEvidence.find = origEvidenceFind;
     }
+  });
+
+  it('filters and extracts available platforms deterministically', () => {
+    const entries = [
+      {
+        problemId: 10,
+        title: 'Two Sum',
+        topic: 'Arrays',
+        submittedAt: '2026-12-20T10:00:00.000Z',
+        verified: true,
+        verifiedPlatforms: ['LEETCODE'],
+        source: 'LEETCODE',
+      },
+      {
+        problemId: 20,
+        title: 'Count Digits',
+        topic: 'Basics',
+        submittedAt: '2026-12-15T10:00:00.000Z',
+        verified: false,
+        verifiedPlatforms: [],
+        source: 'MANUAL',
+      },
+    ];
+
+    assert.deepEqual(extractSubmissionPlatforms(entries), ['LEETCODE', 'MANUAL']);
+    assert.equal(
+      filterAndSortSubmissionEntries(entries, { status: 'manual' }).length,
+      1
+    );
+    assert.equal(
+      filterAndSortSubmissionEntries(entries, {
+        dateFrom: '2026-12-19',
+        dateTo: '2026-12-21',
+      })[0].problemId,
+      10
+    );
+    assert.equal(
+      filterAndSortSubmissionEntries(entries, { sort: 'oldest' })[0].problemId,
+      20
+    );
   });
 });

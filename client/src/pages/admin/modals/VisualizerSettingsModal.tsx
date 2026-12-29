@@ -8,10 +8,12 @@ import {
   FileCode,
   Lightbulb,
   Loader2,
+  Play,
   Plus,
   Save,
   Search,
   Settings,
+  Square,
   Trash2,
   UploadCloud,
   X,
@@ -19,6 +21,11 @@ import {
 } from 'lucide-react';
 import CustomSelect from '../../../components/CustomSelect';
 import { Input, TextArea, Select } from '../AdminUIPrimitives';
+import { AlgorithmPreview } from '../../../components/visualizers/AlgorithmPreview';
+import {
+  getPreviewPresetLabel,
+  PREVIEW_PRESET_OPTIONS,
+} from '../../../components/visualizers/registry/previewKey';
 import { DATA_STRUCTURE_FAMILIES, type VisualizerAlgorithm, type VisualizerType } from '../../../data/visualizers';
 import { createAdminVisualizerCategory, type VisualizerCategoryItem } from '../../../utils/visualizerApi';
 import type { AdminProblem } from '../AdminProblemsTab';
@@ -36,6 +43,7 @@ export interface VisualizerFormState {
   }>;
   problemId: string;
   category: string;
+  previewPreset: string;
   difficulty: 'Easy' | 'Medium' | 'Hard';
   description: string;
   timeBest: string;
@@ -100,6 +108,53 @@ export const VisualizerSettingsModal: React.FC<VisualizerSettingsModalProps> = (
   const [isCreatingNewCategory, setIsCreatingNewCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [categorySubmitting, setCategorySubmitting] = useState(false);
+  const [isThumbPreviewHovered, setIsThumbPreviewHovered] = useState(false);
+  const [isThumbPreviewPlaying, setIsThumbPreviewPlaying] = useState(false);
+
+  const previewMockVisualizer = useMemo<VisualizerAlgorithm>(
+    () => ({
+      id: editingVisualizerId || 'preview',
+      slug:
+        visualizerForm.slug ||
+        visualizerForm.name
+          .toLowerCase()
+          .trim()
+          .replace(/[^a-z0-9]+/g, '-'),
+      name: visualizerForm.name || 'Visualizer Preview',
+      type: visualizerForm.type,
+      dataStructureType: visualizerForm.dataStructureType,
+      problemTopic: visualizerForm.category,
+      category: visualizerForm.category || 'Searching',
+      previewPreset: visualizerForm.previewPreset || '',
+      difficulty: visualizerForm.difficulty,
+      description: visualizerForm.description || '',
+      status: visualizerForm.status,
+      timeComplexity: {
+        best: visualizerForm.timeBest || 'O(1)',
+        average: visualizerForm.timeAverage || 'O(n)',
+        worst: visualizerForm.timeWorst || 'O(n)',
+      },
+      spaceComplexity: visualizerForm.spaceComplexity || 'O(1)',
+      tags: [],
+      keyConcepts: [],
+    }),
+    [
+      editingVisualizerId,
+      visualizerForm.slug,
+      visualizerForm.name,
+      visualizerForm.type,
+      visualizerForm.dataStructureType,
+      visualizerForm.category,
+      visualizerForm.previewPreset,
+      visualizerForm.difficulty,
+      visualizerForm.description,
+      visualizerForm.status,
+      visualizerForm.timeBest,
+      visualizerForm.timeAverage,
+      visualizerForm.timeWorst,
+      visualizerForm.spaceComplexity,
+    ]
+  );
 
   const minimalProblems = useMemo(() => {
     return problems.map((p) => ({
@@ -928,6 +983,69 @@ export const VisualizerSettingsModal: React.FC<VisualizerSettingsModalProps> = (
                 setVisualizerForm((current) => ({ ...current, description: value }))
               }
             />
+
+            {/* Card Thumbnail Preview Preset & Live Interactive Preview */}
+            <div className="pt-2 border-t border-slate-200/60 dark:border-white/5 grid gap-4 md:grid-cols-[1fr,260px] items-start">
+              <div>
+                <Select
+                  label="Card Thumbnail Preview"
+                  value={visualizerForm.previewPreset || ''}
+                  onChange={(value) =>
+                    setVisualizerForm((current) => ({
+                      ...current,
+                      previewPreset: value,
+                    }))
+                  }
+                  options={PREVIEW_PRESET_OPTIONS}
+                  searchable
+                  searchPlaceholder="Search preview animation preset..."
+                  helperText={
+                    visualizerForm.previewPreset
+                      ? `Using "${getPreviewPresetLabel(visualizerForm.previewPreset)}" card preview on /visualizers.`
+                      : 'Auto detects animation from slug/category and falls back cleanly for new items.'
+                  }
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-xs font-medium text-[var(--text-secondary)]">
+                    Live Thumbnail Preview
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsThumbPreviewPlaying((prev) => !prev)}
+                    className="inline-flex items-center gap-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition"
+                  >
+                    {isThumbPreviewPlaying ? (
+                      <>
+                        <Square size={10} />
+                        <span>Stop</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play size={10} />
+                        <span>Test Motion</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <div
+                  className="vis-library-shell rounded-xl overflow-hidden border border-[var(--vis-border-default)]"
+                  onMouseEnter={() => setIsThumbPreviewHovered(true)}
+                  onMouseLeave={() => setIsThumbPreviewHovered(false)}
+                >
+                  <AlgorithmPreview
+                    visualizer={previewMockVisualizer}
+                    isActive={isOpen && (isThumbPreviewHovered || isThumbPreviewPlaying)}
+                    reducedMotion={false}
+                    inView
+                    variant="card"
+                  />
+                </div>
+              </div>
+            </div>
           </div>
 
           {/* Section 2: Complexity Metrics */}

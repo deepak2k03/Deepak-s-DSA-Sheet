@@ -27,6 +27,7 @@ app.use('/api/auth', require('./routes/auth'));
 app.use('/api/users', require('./routes/users'));
 app.use('/api/coding-profiles', require('./routes/codingProfiles'));
 app.use('/api/problems', require('./routes/problems'));
+app.use('/api/progress', require('./routes/progress'));
 app.use('/api/topics', require('./routes/topics'));
 app.use('/api/visualizers', require('./routes/visualizers'));
 app.use('/api/admin', require('./routes/admin'));

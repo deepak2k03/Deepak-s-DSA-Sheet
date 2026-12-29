@@ -10,6 +10,12 @@ const visualizerSchema = new mongoose.Schema(
       trim: true,
       default: 'Searching',
     },
+    previewPreset: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      default: '',
+    },
     difficulty: {
       type: String,
       enum: ['Easy', 'Medium', 'Hard'],

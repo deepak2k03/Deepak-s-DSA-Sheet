@@ -1,6 +1,10 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { buildProcessedUsersFromVerifiedProgress } = require('../utils/leaderboardService');
+const {
+  buildProcessedUsersFromVerifiedProgress,
+  calculateStreaks,
+  mergeSolvedActivityHistory,
+} = require('../utils/leaderboardService');
 const { buildUserSolveStats } = require('../utils/userStats');
 const CodingPlatformConnection = require('../models/CodingPlatformConnection');
 const ProblemVerificationEvidence = require('../models/ProblemVerificationEvidence');
@@ -13,6 +17,7 @@ const codingProfilesRouter = require('../routes/codingProfiles');
 const {
   ExternalVerificationService,
   buildProblemSlugLookup,
+  recalculateUserProblemEligibility,
   isWithinSubmissionWindow,
   recentSubmissionCache,
 } = require('../services/verification/ExternalVerificationService');
@@ -797,6 +802,139 @@ describe('verified leaderboard scoring & synchronization isolation', () => {
       UserProblemProgress.find = origProgressFind;
       UserProblemProgress.bulkWrite = origProgressBulkWrite;
       ProblemVerificationEvidence.updateOne = origEvidenceUpdateOne;
+      ProblemVerificationEvidence.find = origEvidenceFind;
+      User.findById = origUserFindById;
+      User.findByIdAndUpdate = origUserUpdate;
+    }
+  });
+
+  it('counts both manual and verified problems in leaderboard streaks while keeping score verified-only', () => {
+    const now = new Date('2026-12-29T12:00:00Z');
+    const users = [
+      {
+        _id: 'u-both',
+        username: 'streak_master',
+        solvedProblems: ['1', '2', '3'],
+        // Problem 2 manually solved on Dec 27, problem 3 manually solved on Dec 28
+        solvedHistory: [
+          { problemId: '2', solvedAt: new Date('2026-12-27T09:00:00Z') },
+          { problemId: '3', solvedAt: new Date('2026-12-28T09:00:00Z') },
+        ],
+        createdAt: new Date('2026-01-01T00:00:00Z'),
+      },
+    ];
+
+    const verifiedDocs = [
+      // Problem 1 verified on Dec 26, problem 4 verified on Dec 29
+      {
+        userId: 'u-both',
+        problemId: 1,
+        leaderboardEligible: true,
+        verificationStatus: 'VERIFIED',
+        verifiedAt: new Date('2026-12-26T10:00:00Z'),
+      },
+      {
+        userId: 'u-both',
+        problemId: 4,
+        leaderboardEligible: true,
+        verificationStatus: 'VERIFIED',
+        verifiedAt: new Date('2026-12-29T10:00:00Z'),
+      },
+    ];
+
+    const processed = buildProcessedUsersFromVerifiedProgress(users, verifiedDocs, now);
+    const entry = processed[0];
+
+    // Leaderboard counts remain strictly verified-only (2), NOT 4
+    assert.equal(entry.totalSolved, 2);
+    assert.equal(entry.verifiedSolved, 2);
+    // Streak spans all 4 consecutive days (Dec 26 verified + Dec 27-28 manual + Dec 29 verified)
+    assert.equal(entry.maxStreak, 4);
+  });
+
+  it('merges manual solvedHistory and UserProblemProgress verified timestamps without same-day duplicates or unticked leaks', () => {
+    const merged = mergeSolvedActivityHistory(
+      [
+        { problemId: '2', solvedAt: '2026-12-27T10:00:00.000Z' },
+        { problemId: '1', solvedAt: '2026-12-28T11:00:00.000Z' },
+      ],
+      [
+        // Same problem + same day should not duplicate
+        {
+          problemId: 1,
+          personalCompletionStatus: 'VERIFIED',
+          verificationStatus: 'VERIFIED',
+          leaderboardEligible: true,
+          verifiedAt: '2026-12-28T14:00:00.000Z',
+        },
+        // Verified problem missing from User.solvedHistory must appear
+        {
+          problemId: 3,
+          personalCompletionStatus: 'VERIFIED',
+          verificationStatus: 'VERIFIED',
+          leaderboardEligible: true,
+          verifiedAt: '2026-12-29T12:00:00.000Z',
+        },
+        // Unticked problem (NOT_SOLVED) must stay excluded even with stale completedAt
+        {
+          problemId: 4,
+          personalCompletionStatus: 'NOT_SOLVED',
+          verificationStatus: 'UNVERIFIED',
+          leaderboardEligible: false,
+          completedAt: '2026-12-25T12:00:00.000Z',
+        },
+      ]
+    );
+
+    assert.equal(merged.length, 3);
+    const { maxStreak } = calculateStreaks(merged);
+    assert.equal(maxStreak, 3); // Dec 27 (manual) -> Dec 28 (verified) -> Dec 29 (verified)
+  });
+
+  it('persists verified completion date into User.solvedHistory even when solvedProblems already contains the problemId', async () => {
+    const origProgressFind = UserProblemProgress.find;
+    const origProgressBulkWrite = UserProblemProgress.bulkWrite;
+    const origEvidenceFind = ProblemVerificationEvidence.find;
+    const origUserFindById = User.findById;
+    const origUserUpdate = User.findByIdAndUpdate;
+
+    const verifiedDate = new Date('2026-12-29T15:00:00Z');
+    let pushedUpdate = null;
+
+    try {
+      UserProblemProgress.find = () => ({ lean: async () => [] });
+      UserProblemProgress.bulkWrite = async () => {};
+      ProblemVerificationEvidence.find = () => ({
+        lean: async () => [
+          {
+            problemId: 42,
+            platform: 'LEETCODE',
+            eligibilityStatus: 'ELIGIBLE',
+            verifiedAt: verifiedDate,
+          },
+        ],
+      });
+      User.findById = () => ({
+        select: () => ({
+          lean: async () => ({
+            solvedProblems: ['42'], // Already ticked / migrated previously, but missing solvedHistory timestamp
+            solvedHistory: [],
+          }),
+        }),
+      });
+      User.findByIdAndUpdate = async (_uid, updateDoc) => {
+        pushedUpdate = updateDoc;
+        return {};
+      };
+
+      await recalculateUserProblemEligibility('u1', [42]);
+      assert.ok(pushedUpdate, 'Expected User.findByIdAndUpdate to record missing solvedHistory');
+      assert.equal(pushedUpdate.$addToSet, undefined);
+      assert.equal(pushedUpdate.$push.solvedHistory.$each.length, 1);
+      assert.equal(pushedUpdate.$push.solvedHistory.$each[0].problemId, '42');
+    } finally {
+      UserProblemProgress.find = origProgressFind;
+      UserProblemProgress.bulkWrite = origProgressBulkWrite;
       ProblemVerificationEvidence.find = origEvidenceFind;
       User.findById = origUserFindById;
       User.findByIdAndUpdate = origUserUpdate;

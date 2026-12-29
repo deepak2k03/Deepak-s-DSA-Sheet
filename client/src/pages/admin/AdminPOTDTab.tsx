@@ -6,7 +6,6 @@ import {
   ExternalLink,
   Eye,
   FileText,
-  Flame,
   Loader2,
   Play,
   Save,
@@ -64,28 +63,17 @@ export const AdminPOTDTab: React.FC<AdminPOTDTabProps> = ({
 }) => {
   return (
     <section className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-[var(--text-primary)] flex items-center gap-2.5">
-            <Flame className="text-amber-500" size={22} />
-            Problem of the Day Control Center
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Select the featured problem, customize challenge guidance, override focus area tags, and schedule dates with live preview.
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <a
-            href="/potd"
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-4 py-2 text-xs sm:text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition shadow-sm"
-          >
-            <Eye size={15} />
-            <span>View Public POTD</span>
-            <ExternalLink size={13} className="text-[var(--text-muted)]" />
-          </a>
-        </div>
+      <div className="flex justify-end">
+        <a
+          href="/potd"
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-4 py-2 text-xs sm:text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition shadow-sm"
+        >
+          <Eye size={15} />
+          <span>View Public POTD</span>
+          <ExternalLink size={13} className="text-[var(--text-muted)]" />
+        </a>
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[460px_minmax(0,1fr)] items-start">

@@ -24,10 +24,14 @@ const {
   queryLeaderboard,
   calculateLevel,
   calculateStreaks,
+  mergeSolvedActivityHistory,
 } = require('../utils/leaderboardService');
 const { getCanonicalTopicSlug } = require('../utils/topics');
 const {
   parseSubmissionPaging,
+  parseSubmissionDateBounds,
+  extractSubmissionPlatforms,
+  filterAndSortSubmissionEntries,
   buildSubmissionHistoryEntries,
   paginateSubmissions,
 } = require('../utils/submissionHistory');
@@ -493,6 +497,8 @@ router.get('/me', auth, async (req, res) => {
 
     const sanitized = sanitizeUser(user);
     const progressDocs = await fetchUserProgressDocsSafely(user._id);
+    const mergedSolvedHistory = mergeSolvedActivityHistory(sanitized.solvedHistory, progressDocs);
+    const streaks = calculateStreaks(mergedSolvedHistory);
     const verifiedProblemIds = progressDocs
       .filter((p) => p.leaderboardEligible && p.verificationStatus === 'VERIFIED')
       .map((p) => String(p.problemId));
@@ -503,6 +509,9 @@ router.get('/me', auth, async (req, res) => {
 
     return res.json({
       ...sanitized,
+      solvedHistory: mergedSolvedHistory,
+      currentStreak: streaks.currentStreak,
+      maxStreak: streaks.maxStreak,
       verifiedProblemIds,
       selfReportedProblemIds,
       problemProgress: progressDocs.map((p) => ({
@@ -830,13 +839,14 @@ router.get('/profile/:username', async (req, res) => {
       }
     }
 
-    // Build solved history timestamp lookup
+    // Merge stored manual/persisted solve history with active/verified UserProblemProgress timestamps
+    const mergedSolvedHistory = mergeSolvedActivityHistory(user.solvedHistory, progressDocs);
+
+    // Build solved history timestamp lookup (latest timestamp wins per problem)
     const solvedAtMap = {};
-    if (Array.isArray(user.solvedHistory)) {
-      for (const item of user.solvedHistory) {
-        if (item && item.problemId) {
-          solvedAtMap[String(item.problemId)] = item.solvedAt;
-        }
+    for (const item of mergedSolvedHistory) {
+      if (item && item.problemId) {
+        solvedAtMap[String(item.problemId)] = item.solvedAt;
       }
     }
 
@@ -899,7 +909,7 @@ router.get('/profile/:username', async (req, res) => {
     const verifiedSolvedCount = verifiedProblemIds.length;
     const selfReportedSolvedCount = solvedStrings.filter((id) => !verifiedMap.has(String(id))).length;
     const level = calculateLevel(verifiedSolvedCount);
-    const streaks = calculateStreaks(user.solvedHistory);
+    const streaks = calculateStreaks(mergedSolvedHistory);
 
     return res.json({
       user: {
@@ -917,7 +927,7 @@ router.get('/profile/:username', async (req, res) => {
         currentStreak: streaks.currentStreak,
         maxStreak: streaks.maxStreak,
         solvedProblems: user.solvedProblems,
-        solvedHistory: user.solvedHistory,
+        solvedHistory: mergedSolvedHistory,
       },
       topicBreakdown,
       solvedCount: solvedProblemsDocs.length,
@@ -942,6 +952,11 @@ router.get('/profile/:username/submissions', async (req, res) => {
 
     if (!user) {
       return res.status(404).json({ msg: 'User not found' });
+    }
+
+    const dateBounds = parseSubmissionDateBounds(req.query || {});
+    if (!dateBounds.valid) {
+      return res.status(400).json({ msg: dateBounds.msg || 'Invalid date range.' });
     }
 
     const { page, limit } = parseSubmissionPaging(req.query);
@@ -979,7 +994,9 @@ router.get('/profile/:username/submissions', async (req, res) => {
       evidenceDocs,
     });
 
-    const paginated = paginateSubmissions(entries, page, limit);
+    const availablePlatforms = extractSubmissionPlatforms(entries);
+    const filteredEntries = filterAndSortSubmissionEntries(entries, req.query || {});
+    const paginated = paginateSubmissions(filteredEntries, page, limit);
 
     return res.json({
       user: {
@@ -987,6 +1004,7 @@ router.get('/profile/:username/submissions', async (req, res) => {
         displayName: user.displayName || '',
         ...sanitizePublicAvatarFields(user),
       },
+      availablePlatforms,
       ...paginated,
     });
   } catch (err) {

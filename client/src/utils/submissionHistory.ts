@@ -27,6 +27,7 @@ export interface PaginatedSubmissionsResponse {
     avatarUrl?: string | null;
     profilePicture?: { url: string | null; updatedAt?: string | null } | null;
   };
+  availablePlatforms?: string[];
   items: SubmissionHistoryItem[];
   total: number;
   page: number;
@@ -114,6 +115,91 @@ export const formatSubmissionExactTime = (isoDate?: string | null): string => {
     hour: 'numeric',
     minute: '2-digit',
   });
+};
+
+export type SubmissionDatePreset = 'all' | 'today' | '7d' | '30d' | 'month' | 'custom';
+
+export interface SubmissionQueryFilters {
+  search?: string;
+  platform?: string;
+  status?: 'all' | 'verified' | 'manual';
+  dateFrom?: string;
+  dateTo?: string;
+  sort?: 'newest' | 'oldest';
+}
+
+const parseLocalIsoDate = (dateStr: string): Date | null => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(y, (m || 1) - 1, d || 1);
+  if (
+    dt.getFullYear() !== y ||
+    dt.getMonth() !== (m || 1) - 1 ||
+    dt.getDate() !== d
+  ) {
+    return null;
+  }
+  return dt;
+};
+
+/**
+ * Converts calendar date presets or YYYY-MM-DD bounds into local-timezone ISO range bounds
+ * so server filtering matches the user's activity calendar day boundaries accurately.
+ */
+export const buildSubmissionDateBounds = (
+  preset: SubmissionDatePreset,
+  customFrom: string = '',
+  customTo: string = '',
+  referenceDate: Date = new Date()
+): { valid: boolean; dateFrom?: string; dateTo?: string; error?: string } => {
+  const ref = new Date(referenceDate);
+  const startOfDay = (d: Date) =>
+    new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0).toISOString();
+  const endOfDay = (d: Date) =>
+    new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999).toISOString();
+
+  if (preset === 'all') {
+    return { valid: true };
+  }
+  if (preset === 'today') {
+    return { valid: true, dateFrom: startOfDay(ref), dateTo: endOfDay(ref) };
+  }
+  if (preset === '7d') {
+    const start = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() - 6);
+    return { valid: true, dateFrom: startOfDay(start), dateTo: endOfDay(ref) };
+  }
+  if (preset === '30d') {
+    const start = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() - 29);
+    return { valid: true, dateFrom: startOfDay(start), dateTo: endOfDay(ref) };
+  }
+  if (preset === 'month') {
+    const start = new Date(ref.getFullYear(), ref.getMonth(), 1);
+    return { valid: true, dateFrom: startOfDay(start), dateTo: endOfDay(ref) };
+  }
+
+  const trimmedFrom = customFrom.trim();
+  const trimmedTo = customTo.trim();
+  if (!trimmedFrom && !trimmedTo) {
+    return { valid: true };
+  }
+  const fromDate = trimmedFrom ? parseLocalIsoDate(trimmedFrom) : null;
+  const toDate = trimmedTo ? parseLocalIsoDate(trimmedTo) : null;
+
+  if (trimmedFrom && !fromDate) {
+    return { valid: false, error: 'Please enter a valid start date.' };
+  }
+  if (trimmedTo && !toDate) {
+    return { valid: false, error: 'Please enter a valid end date.' };
+  }
+  if (fromDate && toDate && fromDate.getTime() > toDate.getTime()) {
+    return { valid: false, error: 'Start date cannot be after end date.' };
+  }
+
+  return {
+    valid: true,
+    dateFrom: fromDate ? startOfDay(fromDate) : undefined,
+    dateTo: toDate ? endOfDay(toDate) : undefined,
+  };
 };
 
 export type PageButtonToken = number | 'ellipsis-left' | 'ellipsis-right';

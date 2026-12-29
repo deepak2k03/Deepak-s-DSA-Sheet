@@ -2,7 +2,7 @@
 
 > **Related Docs:** [Architecture](./architecture.md) · [Data Flow](./data-flow.md) · [API Reference](./api-reference.md) · [Integrations](./integrations.md)
 
-This document defines all **15 Mongoose models** (`server/models/`), covering field types, defaults, entity relationships, unique constraints, and indexes.
+This document defines all **16 Mongoose models** (`server/models/`), covering field types, defaults, entity relationships, unique constraints, and indexes.
 
 ---
 
@@ -14,6 +14,7 @@ erDiagram
     User ||--o{ CodingAccountVerificationChallenge : "requests"
     User ||--o{ ProblemVerificationEvidence : "earns"
     User ||--o{ UserProblemProgress : "tracks"
+    User ||--o{ UserTopicActivity : "records"
     User ||--o{ PlatformSyncLog : "generates"
     User ||--o{ AuditLog : "performs"
     User ||--o{ PendingR2Deletion : "queues"
@@ -106,7 +107,7 @@ Stores registered accounts, handles, OAuth links, personal problem tracking, sec
 
 | Model | Key Fields | Constraints / Indexes |
 | :--- | :--- | :--- |
-| **`Visualizer`** | `name`, `slug`, `category`, `difficulty`, `description`, `htmlPath`, `storageType` (`'r2' \| 'local'`), `r2Key`, `r2Bucket`, `contentUrl`, `originalFileName`, `fileSize`, `fileChecksum`, `status` (`'available' \| 'unavailable'`), `timeComplexity` (`{ best, average, worst }`), `spaceComplexity`, `type` (`'algorithm' \| 'data-structure' \| 'problem'`), `dataStructureType`, `operations`, `problemId`, `problemTitle`, `problemTopic`, `problemDifficulty`, `problemLink`, `tags`, `keyConcepts`, `order`, `isActive`, `isDeleted`, `deletedAt` | Unique `slug`; indexed on `type` and `problemId` |
+| **`Visualizer`** | `name`, `slug`, `category`, `previewPreset`, `difficulty`, `description`, `htmlPath`, `storageType` (`'r2' \| 'local'`), `r2Key`, `r2Bucket`, `contentUrl`, `originalFileName`, `fileSize`, `fileChecksum`, `status` (`'available' \| 'unavailable'`), `timeComplexity` (`{ best, average, worst }`), `spaceComplexity`, `type` (`'algorithm' \| 'data-structure' \| 'problem'`), `dataStructureType`, `operations`, `problemId`, `problemTitle`, `problemTopic`, `problemDifficulty`, `problemLink`, `tags`, `keyConcepts`, `order`, `isActive`, `isDeleted`, `deletedAt` | Unique `slug`; indexed on `type` and `problemId` |
 | **`VisualizerCategory`** | `name`, `slug`, `description`, `order`, `isDefault` | Unique `name` and lowercase `slug` |
 
 ---
@@ -127,6 +128,7 @@ flowchart LR
 | **`CodingAccountVerificationChallenge`** | Short-lived bio ownership tokens | `userId`, `connectionId`, `platform`, `usernameLower`, `tokenHash` (SHA-256), `tokenHint`, `expiresAt`, `consumedAt`, `status` (`PENDING \| VERIFIED \| MANUAL_REVIEW \| EXPIRED \| CANCELLED`). Indexed on `tokenHash` and `{ userId, platform, status, expiresAt }`. |
 | **`ProblemVerificationEvidence`** | Platform-specific proof of accepted solve | `userId`, `problemId`, `platform`, `platformUsername`, `connectionId`, `externalProblemId`, `externalProblemSlug`, `externalSubmissionId`, `externalSolvedAt`, `verifiedAt`, `eligibilityStatus` (`ELIGIBLE \| SUSPENDED_DISCONNECTED \| REVOKED`), `revokedAt`, `revokedBy`, `revokedReason`. **Unique index** on `{ userId, problemId, platform, connectionId }`. |
 | **`UserProblemProgress`** | Canonical single progress state per user/problem | `userId`, `problemId`, `personalCompletionStatus` (`NOT_SOLVED \| SELF_REPORTED \| VERIFIED`), `verificationStatus` (`UNVERIFIED \| VERIFIED \| PENDING \| FAILED \| RATE_LIMITED \| REVOKED`), `completedAt`, `verifiedAt`, `unverifiedAt`, `resetSubmissionIds`, `verifiedPlatforms`, `leaderboardEligible`, `lastVerificationError`. **Unique index** on `{ userId, problemId }`; leaderboard aggregation index on `{ leaderboardEligible, verificationStatus, userId, verifiedAt }`. |
+| **`UserTopicActivity`** | Persistent per-user, per-topic last meaningful solve tracking for Resume Learning | `userId`, `topicId`, `topicSlug` (canonical), `lastSolvedProblemId`, `lastSolvedAt`, `source` (`'manual' \| 'verified'`). **Unique index** on `{ userId, topicSlug }`; activity sorting index on `{ userId, lastSolvedAt: -1 }`. |
 | **`PlatformSyncLog`** | Verification telemetry & rate-limit audit | `userId`, `connectionId`, `platform`, `syncStatus` (`SUCCESS \| PARTIAL \| FAILED \| RATE_LIMITED \| UNAVAILABLE`), `fetchedCount`, `matchedCount`, `newlyVerifiedCount`, `alreadyVerifiedCount`, `errorCode`, `errorMessage`, `startedAt`, `completedAt`. |
 
 > [!IMPORTANT]

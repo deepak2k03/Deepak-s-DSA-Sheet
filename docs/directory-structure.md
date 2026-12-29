@@ -45,19 +45,64 @@ DSA Sheet/
 │   │   │   ├── Footer.tsx                    # Site footer and social links
 │   │   │   ├── Header.tsx                    # Sticky responsive navigation and user menu
 │   │   │   ├── HomePage.tsx                  # Landing page hero, capability chips, live stats
+│   │   │   ├── profile/                      # 4-tab Profile workspace (header, tabs, drawers & tab modules)
+│   │   │   │   ├── coding-profiles/          # CodingProfilesTab, Connect/Verify/Selector/Policy/Disconnect modals & menu
+│   │   │   │   ├── overview/                 # OverviewTab, SheetProgressPanel, ActivityPanel/Heatmap/Drawer & RecentlySolved
+│   │   │   │   ├── shared/                   # PlatformLogo, DifficultyIndicator, ProfilePagination, skeletons & empty states
+│   │   │   │   ├── solved/                   # SolvedProblemsTab, SolvedProblemsToolbar & SolvedProblemsTable
+│   │   │   │   ├── submissions/              # SubmissionsTab, SubmissionFilters, SubmissionsTable & Details drawer
+│   │   │   │   ├── EditProfileDrawer.tsx     # Right-side drawer for username edit, avatar & private email view
+│   │   │   │   ├── ProfileHeader.tsx         # Borderless profile hero (avatar camera action, role badge, join date)
+│   │   │   │   └── ProfileTabs.tsx           # Keyboard-accessible 4-tab bar with dynamic count pills & underline
 │   │   │   ├── ProfilePictureCropModal.tsx   # react-easy-crop 1:1 circular avatar cropper
 │   │   │   ├── RecentSubmissionsModal.tsx    # Portal modal displaying 10-per-page paginated submissions
 │   │   │   ├── RecentSubmissionsView.tsx     # Shared paginated submission list & controls
 │   │   │   ├── ThemeToggle.tsx               # Light/dark theme switcher
+│   │   │   ├── topic-detail/                 # Redesigned Topic Detail header, toolbar, table, status badges & drawer
+│   │   │   │   ├── CompletionLegend.tsx
+│   │   │   │   ├── PlatformIndicator.tsx
+│   │   │   │   ├── ProblemEmptyState.tsx
+│   │   │   │   ├── ProblemMobileCard.tsx
+│   │   │   │   ├── ProblemNotesDrawer.tsx
+│   │   │   │   ├── ProblemStatus.tsx
+│   │   │   │   ├── ProblemTable.tsx
+│   │   │   │   ├── ProblemTableSkeleton.tsx
+│   │   │   │   ├── ProblemToolbar.tsx
+│   │   │   │   └── TopicDetailHeader.tsx
+│   │   │   ├── topics/                       # Redesigned Topics header, ring, Resume Learning dropdown, cards & icons
+│   │   │   │   ├── OverallProgressRing.tsx
+│   │   │   │   ├── ResumeLearningDropdown.tsx
+│   │   │   │   ├── ResumeLearningSplitButton.tsx
+│   │   │   │   ├── TopicCard.tsx
+│   │   │   │   ├── TopicIcon.tsx
+│   │   │   │   ├── TopicsEmptyState.tsx
+│   │   │   │   ├── TopicsGrid.tsx
+│   │   │   │   ├── TopicsHeader.tsx
+│   │   │   │   ├── TopicsSkeleton.tsx
+│   │   │   │   └── TopicsToolbar.tsx
 │   │   │   ├── UserAvatar.tsx                # Priority-based avatar with initials fallback
 │   │   │   ├── UserSolvedProblemsModal.tsx   # Learner topic-wise solved & recent submissions modal
-│   │   │   └── VisualizerFrame.tsx           # Sandboxed iframe viewer with fullscreen controls
+│   │   │   ├── VisualizerFrame.tsx           # Sandboxed iframe viewer with fullscreen controls
+│   │   │   └── visualizers/                  # Visualizer library UI & animated SVG preview engine
+│   │   │       ├── previews/                 # 9 interactive algorithm SVG previews + DefaultPreview
+│   │   │       ├── primitives/               # PreviewBackground, ArrayCell, Bar, GraphNode, GraphEdge, Pointer, CurvedArrow
+│   │   │       ├── registry/                 # previewKey.ts slug aliases & previewRegistry.ts mapping
+│   │   │       ├── AlgorithmPreview.tsx      # Registry resolver + fallback preview container
+│   │   │       ├── VisualizerCard.tsx        # Hover/focus/viewport-gated card & list row
+│   │   │       ├── VisualizerGrid.tsx        # Responsive 3-column catalog grid
+│   │   │       ├── VisualizerList.tsx        # Compact single-column list layout
+│   │   │       ├── VisualizerSidebar.tsx     # Persistent library/category rail & mobile drawer
+│   │   │       └── VisualizerToolbar.tsx     # Dynamic header count, search input, difficulty & view toggle
 │   │   ├── contexts/
 │   │   │   ├── ThemeContext.tsx              # Theme persistence and .dark class toggle
 │   │   │   └── ToastContext.tsx              # Global accessible toast queue
 │   │   ├── data/
 │   │   │   ├── topics.tsx                    # Default curriculum topics, pillars, Lucide icon map
 │   │   │   └── visualizers.ts                # Static catalog fallback and category constants
+│   │   ├── hooks/
+│   │   │   ├── usePreviewAnimation.ts        # Hover-intent timer, step sequencer & reset controller
+│   │   │   ├── useProfileTabs.ts             # URL query-synced (?tab=) navigation across the 4 profile tabs
+│   │   │   └── useReducedMotion.ts           # Tracks prefers-reduced-motion media query
 │   │   ├── pages/
 │   │   │   ├── admin/                        # Admin Control Center feature tabs & modals
 │   │   │   │   ├── modals/
@@ -82,12 +127,12 @@ DSA Sheet/
 │   │   │   ├── LeaderboardPage.tsx           # Podium cards, rankings table, search & filters
 │   │   │   ├── LoginPage.tsx
 │   │   │   ├── POTDPage.tsx                  # Daily challenge & UTC countdown
-│   │   │   ├── ProfilePage.tsx               # Private/public profile, heatmap, problem explorer
+│   │   │   ├── ProfilePage.tsx               # 4-tab private/public profile workspace (Overview, Solved, Profiles, Submissions)
 │   │   │   ├── RegisterPage.tsx
 │   │   │   ├── ResetPasswordPage.tsx
 │   │   │   ├── SolutionPage.tsx              # Approaches, complexities, embedded media/code
 │   │   │   ├── SupportCreatorPage.tsx        # Direct UPI QR & copyable support page
-│   │   │   ├── TopicPage.tsx                 # Topic problem table, notes, revisions, verification
+│   │   │   ├── TopicPage.tsx                 # Unified topic header, 7-mode filter toolbar, problem table, notes drawer & verification
 │   │   │   ├── Topics.tsx                    # Searchable topic catalog with batch lazy loading
 │   │   │   ├── VisualizerDetailPage.tsx      # Side-by-side visualizer studio & metadata panel
 │   │   │   └── VisualizersPage.tsx           # 3-pillar visualizer browser & URL-synced filters
@@ -96,7 +141,7 @@ DSA Sheet/
 │   │   ├── config.ts                         # Backend API base URL resolver
 │   │   ├── index.css                         # CSS custom properties, utility classes, keyframes
 │   │   └── main.tsx                          # React 18 root bootstrap
-│   ├── tests/                                # Client unit test suites (node --test)
+│   ├── tests/                                # 12 client unit test suites (node --test)
 │   ├── .env.example                          # Frontend env variable template
 │   ├── AGENTS.md                             # Client-specific development rules
 │   ├── package.json
@@ -129,13 +174,14 @@ DSA Sheet/
 │   │   ├── admin.js                          # adminOnly role verification
 │   │   ├── auth.js                           # JWT decode, tokenVersion & lockout check
 │   │   └── externalApiKey.js                 # x-api-key check for CareerQuant stats endpoint
-│   ├── models/                               # 15 Mongoose models (see database-schema.md)
+│   ├── models/                               # 16 Mongoose models (see database-schema.md)
 │   ├── routes/
 │   │   ├── admin.js                          # Privileged /api/admin endpoints
 │   │   ├── auth.js                           # /api/auth endpoints + leaderboard + stats
 │   │   ├── codingProfiles.js                 # /api/coding-profiles account linking & bio challenges
 │   │   ├── problems.js                       # /api/problems endpoints & verification trigger
-│   │   ├── topics.js                         # /api/topics active catalog
+│   │   ├── progress.js                       # /api/progress/resume personalized activity & next-problem API
+│   │   ├── topics.js                         # /api/topics active catalog & firstProblemId
 │   │   ├── users.js                          # /api/users/me/profile-picture upload & delete
 │   │   └── visualizers.js                    # /api/visualizers catalog & CSP iframe streaming
 │   ├── scripts/
@@ -151,8 +197,10 @@ DSA Sheet/
 │   │   │       ├── GFGVerificationAdapter.js
 │   │   │       └── LeetCodeVerificationAdapter.js
 │   │   ├── profilePictureProcessor.js        # Magic-byte validation & Sharp 256x256 WebP encoder
-│   │   └── profilePictureStorage.js          # R2 avatar CRUD & PendingR2Deletion retry worker
-│   ├── tests/                                # 19 server test suites (node --test)
+│   │   ├── profilePictureStorage.js          # R2 avatar CRUD & PendingR2Deletion retry worker
+│   │   ├── resumeLearningService.js          # Deterministic Resume Learning priority & next-problem engine
+│   │   └── topicActivityService.js           # Monotonic UserTopicActivity persistence & unmark recomputation
+│   ├── tests/                                # 21 server test suites (node --test)
 │   ├── utils/                                # Caches, rate limiters, mappers, miscellanea
 │   ├── .env.example                          # Complete server env variable template
 │   ├── AGENTS.md                             # Server-specific development rules
@@ -169,18 +217,26 @@ DSA Sheet/
 
 | Location | File | Purpose |
 | :--- | :--- | :--- |
+| **Client** | `activityCalendarUtils.ts` | Monday-first monthly calendar grid, daily verified/manual problem attribution & global streak logic |
+| **Client** | `adminOverview.ts` | Chart nice-tick scaling, SVG sparkline geometry, and date/time formatting for the Admin Overview dashboard |
 | **Client** | `auth.ts` | `localStorage` JWT/user session helpers and `AUTH_STATE_EVENT` broadcaster |
 | **Client** | `avatar.ts` | Avatar URL priority resolution and deterministic fallback color palette |
 | **Client** | `codingProfilesApi.ts` | Client wrappers for `/api/coding-profiles` and `/api/problems/:id/verify` |
 | **Client** | `heatmap.ts` | Month-by-month 12-month calendar matrix & streak calculations |
 | **Client** | `imageCrop.ts` | Pre-upload file validation (`<= 5 MB`, magic bytes) and Canvas WebP compression |
 | **Client** | `platformProfiles.ts` | Metadata, handle normalization, and platform name resolution across 10+ sites |
+| **Client** | `problemStatus.ts` | Pure completion status UI adapter distinguishing manual, verify, verifying, verified & unknown states |
+| **Client** | `profileDateFormatting.ts` | Join date, solved date, tooltip timestamps, and backend expiry countdown formatters |
+| **Client** | `profileDisplayStatus.ts` | Authoritative coding profile presentation mapper distinguishing `Not linked`, `Linked`, `Pending`, and `Verified` |
 | **Client** | `profilePictureApi.ts` | Multipart avatar upload (`PUT`) and delete (`DELETE`) wrappers |
-| **Client** | `submissionHistory.ts` / `submissionHistoryApi.ts` | Relative/exact submission time formatting, compact page tokens, and paginated submission fetch client |
-| **Client** | `topics.ts` / `topicApi.ts` | Canonical topic slug normalization and public catalog fetch |
+| **Client** | `progressApi.ts` | Authenticated client wrapper for `GET /api/progress/resume` |
+| **Client** | `solvedProblemsUtils.ts` | Unique sheet progress math, verified vs manual totals, multi-filter & deterministic sort helpers |
+| **Client** | `submissionHistory.ts` / `submissionHistoryApi.ts` | Relative/exact timestamps, date range bounds, compact page tokens, and filtered submission API client |
+| **Client** | `topics.ts` / `topicApi.ts` / `topicDetailUtils.ts` / `topicMeta.ts` | Canonical topic slug normalization, catalog fetch, detail stats/next-unsolved/7-mode filters, progress rounding & short descriptions |
 | **Client** | `username.ts` / `usernameApi.ts` | Handle validation (`3–24` chars) and live availability lookup |
 | **Client** | `verification.ts` | UI state resolution (`NOT_SOLVED`, `SELF_REPORTED`, `VERIFIED`, `PENDING`, `UNAVAILABLE`) |
 | **Client** | `visualizerApi.ts` | Visualizer fetch helpers and admin R2 upload/settings wrappers |
+| **Client** | `visualizerDisplay.ts` | Complexity superscript formatting, concise summary descriptions, category & pillar normalization |
 | **Server** | `audit.js` | Structured `AuditLog` writer for admin and security events |
 | **Server** | `corsConfig.js` | Global and Stats-API-specific CORS origin policies |
 | **Server** | `email.js` | Resend API client for password reset and verification emails |
@@ -189,7 +245,8 @@ DSA Sheet/
 | **Server** | `problemCache.js` | In-memory cache for active catalog reads |
 | **Server** | `profilePictureRateLimiter.js` | MongoDB TTL-backed per-user/IP avatar upload rate limiter |
 | **Server** | `rateLimiter.js` | Sliding-window in-memory global and auth rate limiters |
-| **Server** | `submissionHistory.js` | Reverse-chronological submission enrichment and 10-per-page pagination builder |
+| **Server** | `submissionHistory.js` | Reverse-chronological submission enrichment, read-only filtering/sorting, and 10-per-page pagination builder |
 | **Server** | `tokenSecurity.js` | `crypto.randomBytes(32)` generation and SHA-256 `hashToken()` |
 | **Server** | `topics.js`, `username.js`, `userAccess.js`, `userStats.js` | Canonical topic normalization, handle generation, response sanitization, difficulty stats |
 | **Server** | `verificationConfig.js`, `verificationTokens.js` | Provider feature flags (`LEETCODE`, `GFG`, `CODEFORCES`) and `CQ-VERIFY` token helpers |
+| **Server** | `visualizerPresets.js` | Allowlist validation & normalization for optional Admin `previewPreset` card thumbnail overrides |

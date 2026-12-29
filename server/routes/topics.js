@@ -9,24 +9,30 @@ router.get('/', async (req, res) => {
   try {
     const [topics, problems] = await Promise.all([
       Topic.find({ isActive: true, isDeleted: { $ne: true } }).sort({ order: 1, name: 1 }).lean(),
-      Problem.find({ isDeleted: { $ne: true } }).select('topic').lean(),
+      Problem.find({ isDeleted: { $ne: true } }).select('id topic order').sort({ order: 1, id: 1 }).lean(),
     ]);
 
-    const counts = problems.reduce((accumulator, problem) => {
+    const counts = {};
+    const firstProblemBySlug = {};
+    for (const problem of problems) {
       const slug = getCanonicalTopicSlug(problem.topic);
-
       if (slug) {
-        accumulator[slug] = (accumulator[slug] || 0) + 1;
+        counts[slug] = (counts[slug] || 0) + 1;
+        if (firstProblemBySlug[slug] === undefined && problem.id !== undefined) {
+          firstProblemBySlug[slug] = problem.id;
+        }
       }
-
-      return accumulator;
-    }, {});
+    }
 
     return res.json(
-      topics.map((topic) => ({
-        ...topic,
-        problemCount: counts[getCanonicalTopicSlug(topic.slug)] || counts[topic.slug] || 0,
-      })),
+      topics.map((topic) => {
+        const canonical = getCanonicalTopicSlug(topic.slug);
+        return {
+          ...topic,
+          problemCount: counts[canonical] || counts[topic.slug] || 0,
+          firstProblemId: firstProblemBySlug[canonical] ?? firstProblemBySlug[topic.slug] ?? null,
+        };
+      }),
     );
   } catch (error) {
     return res.status(500).json({ msg: 'Server Error' });

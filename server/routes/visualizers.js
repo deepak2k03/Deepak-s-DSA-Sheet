@@ -159,6 +159,7 @@ router.get('/', async (req, res) => {
       ...vis,
       id: String(vis._id),
       type: vis.type || 'algorithm',
+      previewPreset: vis.previewPreset || '',
       renderUrl: `/api/visualizers/render/${vis.slug}`,
     }));
 
@@ -681,6 +682,7 @@ router.get('/:slug', async (req, res) => {
     res.json({
       ...visualizer,
       id: String(visualizer._id),
+      previewPreset: visualizer.previewPreset || '',
       renderUrl: `/api/visualizers/render/${visualizer.slug}`,
     });
   } catch (error) {

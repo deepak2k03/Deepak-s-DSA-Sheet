@@ -6,6 +6,7 @@ const PlatformSyncLog = require('../../models/PlatformSyncLog');
 const Problem = require('../../models/Problem');
 const User = require('../../models/User');
 const { clearLeaderboardCache } = require('../../utils/leaderboardCache');
+const { recordTopicSolveActivity } = require('../topicActivityService');
 const {
   extractExternalReferencesFromUrl,
   sanitizeExternalReferences,
@@ -102,6 +103,7 @@ const recalculateUserProblemEligibility = async (userId, problemIds) => {
 
   const bulkOps = [];
   const newlyVerifiedForUserDoc = [];
+  const verifiedDateByProblem = new Map();
 
   for (const problemId of numericIds) {
     const records = evidenceByProblem.get(problemId) || [];
@@ -114,6 +116,7 @@ const recalculateUserProblemEligibility = async (userId, problemIds) => {
         const dt = r.verifiedAt ? new Date(r.verifiedAt) : new Date();
         return !earliest || dt < earliest ? dt : earliest;
       }, null);
+      const effectiveVerifiedAt = current?.verifiedAt || earliestVerifiedAt || new Date();
 
       bulkOps.push({
         updateOne: {
@@ -122,7 +125,7 @@ const recalculateUserProblemEligibility = async (userId, problemIds) => {
             $set: {
               personalCompletionStatus: 'VERIFIED',
               verificationStatus: 'VERIFIED',
-              verifiedAt: current?.verifiedAt || earliestVerifiedAt || new Date(),
+              verifiedAt: effectiveVerifiedAt,
               unverifiedAt: null,
               resetSubmissionIds: [],
               completedAt: current?.completedAt || earliestVerifiedAt || new Date(),
@@ -134,7 +137,9 @@ const recalculateUserProblemEligibility = async (userId, problemIds) => {
           upsert: true,
         },
       });
-      newlyVerifiedForUserDoc.push(String(problemId));
+      const idStr = String(problemId);
+      newlyVerifiedForUserDoc.push(idStr);
+      verifiedDateByProblem.set(idStr, new Date(effectiveVerifiedAt));
     } else {
       const hasRevoked = records.some((r) => r.eligibilityStatus === 'REVOKED');
       const fallbackPersonalStatus =
@@ -165,20 +170,40 @@ const recalculateUserProblemEligibility = async (userId, problemIds) => {
   }
 
   if (newlyVerifiedForUserDoc.length > 0) {
-    const userDoc = await User.findById(userId).select('solvedProblems').lean();
+    const userDoc = await User.findById(userId).select('solvedProblems solvedHistory').lean();
     if (userDoc) {
       const existingSolved = new Set((userDoc.solvedProblems || []).map(String));
       const missingIds = newlyVerifiedForUserDoc.filter((idStr) => !existingSolved.has(idStr));
-      if (missingIds.length > 0) {
-        const now = new Date();
-        await User.findByIdAndUpdate(userId, {
-          $addToSet: { solvedProblems: { $each: missingIds } },
-          $push: {
-            solvedHistory: {
-              $each: missingIds.map((idStr) => ({ problemId: idStr, solvedAt: now })),
-            },
-          },
-        });
+
+      const existingHistoryKeys = new Set();
+      for (const h of Array.isArray(userDoc.solvedHistory) ? userDoc.solvedHistory : []) {
+        if (!h || h.problemId === undefined || h.problemId === null || !h.solvedAt) continue;
+        const d = new Date(h.solvedAt);
+        if (Number.isNaN(d.getTime())) continue;
+        existingHistoryKeys.add(`${String(h.problemId)}:${d.toISOString().split('T')[0]}`);
+      }
+
+      const now = new Date();
+      const missingHistoryEntries = [];
+      for (const idStr of newlyVerifiedForUserDoc) {
+        const targetDate = verifiedDateByProblem.get(idStr) || now;
+        const safeDate = Number.isNaN(targetDate.getTime()) ? now : targetDate;
+        const key = `${idStr}:${safeDate.toISOString().split('T')[0]}`;
+        if (!existingHistoryKeys.has(key)) {
+          existingHistoryKeys.add(key);
+          missingHistoryEntries.push({ problemId: idStr, solvedAt: safeDate });
+        }
+      }
+
+      if (missingIds.length > 0 || missingHistoryEntries.length > 0) {
+        const updateDoc = {};
+        if (missingIds.length > 0) {
+          updateDoc.$addToSet = { solvedProblems: { $each: missingIds } };
+        }
+        if (missingHistoryEntries.length > 0) {
+          updateDoc.$push = { solvedHistory: { $each: missingHistoryEntries } };
+        }
+        await User.findByIdAndUpdate(userId, updateDoc);
       }
     }
   }
@@ -829,6 +854,19 @@ class ExternalVerificationService {
         userId,
         problemId: numericId,
       }).lean();
+
+      const authoritativeSolvedAt =
+        freshMatch.solvedAt && !Number.isNaN(new Date(freshMatch.solvedAt).getTime())
+          ? new Date(freshMatch.solvedAt)
+          : updatedProgress?.verifiedAt || now;
+
+      await recordTopicSolveActivity({
+        userId,
+        problemId: numericId,
+        topic: problem.topic,
+        solvedAt: authoritativeSolvedAt,
+        source: 'verified',
+      });
 
       return {
         verified: true,

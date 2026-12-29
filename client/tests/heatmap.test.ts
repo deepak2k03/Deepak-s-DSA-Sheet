@@ -83,4 +83,27 @@ describe('monthwise heatmap utility', () => {
     assert.equal(getHeatmapIntensityLevel(5, false), 3);
     assert.equal(getHeatmapIntensityLevel(7, false), 4);
   });
+
+  test('combines manual and verified submissions into continuous streaks and heatmap counts', () => {
+    const ref = new Date(2026, 11, 29);
+    const mergedHistory = [
+      // Day 1: manual solve
+      { problemId: '201', solvedAt: new Date(2026, 11, 27, 11, 0).toISOString() },
+      // Day 2: verified solve
+      { problemId: '1', solvedAt: new Date(2026, 11, 28, 16, 0).toISOString() },
+      // Day 3: both a manual solve and a verified solve
+      { problemId: '202', solvedAt: new Date(2026, 11, 29, 9, 0).toISOString() },
+      { problemId: '2', solvedAt: new Date(2026, 11, 29, 18, 0).toISOString() },
+    ];
+
+    const result = buildMonthwiseHeatmap(mergedHistory, { referenceDate: ref });
+    const dec = result.months[11];
+    const dec29 = dec.weeks.flat().find((d) => d?.key === '2026-12-29');
+
+    assert.equal(result.currentStreak, 3);
+    assert.equal(result.maxStreak, 3);
+    assert.equal(result.activeDays, 3);
+    assert.equal(result.totalSubmissions, 4);
+    assert.equal(dec29?.count, 2);
+  });
 });

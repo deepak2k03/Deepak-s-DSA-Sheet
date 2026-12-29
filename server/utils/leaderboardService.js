@@ -79,6 +79,76 @@ function getLastCacheTime() {
 }
 
 /**
+ * Merges stored solve history (manual + persisted solves) with active/verified UserProblemProgress
+ * records so streaks and activity heatmaps reflect both manual and verified problems cleanly.
+ */
+function mergeSolvedActivityHistory(solvedHistory = [], progressDocs = []) {
+  const merged = [];
+  const seenProblemDayKeys = new Set();
+  const seenProblemIds = new Set();
+
+  const parseDateEntry = (value) => {
+    if (!value) return null;
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return null;
+    const iso = d.toISOString();
+    return { iso, dayKey: iso.split('T')[0] };
+  };
+
+  for (const entry of Array.isArray(solvedHistory) ? solvedHistory : []) {
+    if (!entry) continue;
+    const parsed = parseDateEntry(entry.solvedAt);
+    if (!parsed) continue;
+    const pid =
+      entry.problemId !== undefined && entry.problemId !== null
+        ? String(entry.problemId).trim()
+        : '';
+    if (pid) {
+      seenProblemIds.add(pid);
+      const token = `${pid}:${parsed.dayKey}`;
+      if (seenProblemDayKeys.has(token)) continue;
+      seenProblemDayKeys.add(token);
+    }
+    merged.push({
+      ...(pid ? { problemId: pid } : {}),
+      solvedAt: parsed.iso,
+    });
+  }
+
+  for (const doc of Array.isArray(progressDocs) ? progressDocs : []) {
+    if (!doc || doc.problemId === undefined || doc.problemId === null) continue;
+    const pid = String(doc.problemId).trim();
+    if (!pid) continue;
+
+    const isVerified = Boolean(
+      doc.leaderboardEligible && doc.verificationStatus === 'VERIFIED'
+    );
+    if (isVerified) {
+      const parsed = parseDateEntry(doc.verifiedAt || doc.completedAt);
+      if (!parsed) continue;
+      const token = `${pid}:${parsed.dayKey}`;
+      if (seenProblemDayKeys.has(token)) continue;
+      seenProblemDayKeys.add(token);
+      seenProblemIds.add(pid);
+      merged.push({ problemId: pid, solvedAt: parsed.iso });
+    } else if (
+      doc.personalCompletionStatus &&
+      doc.personalCompletionStatus !== 'NOT_SOLVED' &&
+      !seenProblemIds.has(pid)
+    ) {
+      const parsed = parseDateEntry(doc.completedAt);
+      if (!parsed) continue;
+      const token = `${pid}:${parsed.dayKey}`;
+      seenProblemDayKeys.add(token);
+      seenProblemIds.add(pid);
+      merged.push({ problemId: pid, solvedAt: parsed.iso });
+    }
+  }
+
+  return merged;
+}
+
+/**
  * Calculate user streaks based on solve history dates
  */
 function calculateStreaks(solvedHistory) {
@@ -204,7 +274,8 @@ function buildProcessedUsersFromVerifiedProgress(users, verifiedProgressDocs, no
       }
     }
 
-    const { maxStreak, currentStreak } = calculateStreaks(verifiedHistory);
+    const streakHistory = mergeSolvedActivityHistory(user.solvedHistory, userVerifiedDocs);
+    const { maxStreak, currentStreak } = calculateStreaks(streakHistory);
 
     return {
       username: user.username || 'Anonymous',
@@ -235,7 +306,7 @@ async function getProcessedUsers(cacheDurationSeconds = 30) {
 
   const [users, verifiedProgressDocs] = await Promise.all([
     User.find({ isActive: { $ne: false } })
-      .select('_id username createdAt avatarUrl profilePicture.url profilePicture.updatedAt')
+      .select('_id username createdAt avatarUrl profilePicture.url profilePicture.updatedAt solvedProblems solvedHistory')
       .lean(),
     UserProblemProgress.find({
       leaderboardEligible: true,
@@ -411,6 +482,7 @@ module.exports = {
   clearLeaderboardDataCache,
   getLastCacheTime,
   calculateStreaks,
+  mergeSolvedActivityHistory,
   calculateLevel,
   buildProcessedUsersFromVerifiedProgress,
   queryLeaderboard,

@@ -1,4 +1,4 @@
-const { calculateLevel, calculateStreaks } = require('./leaderboardService');
+const { calculateLevel, calculateStreaks, mergeSolvedActivityHistory } = require('./leaderboardService');
 const { normalizeStoredPlatformProfiles } = require('./platformProfiles');
 const { sanitizePublicAvatarFields } = require('./userAccess');
 
@@ -46,7 +46,8 @@ const buildUserSolveStats = (user, problems = [], verifiedProgressDocs = []) => 
   const totalSolved = easy.solved + medium.solved + hard.solved;
   const verifiedSolved = easy.verified + medium.verified + hard.verified;
   const selfReportedSolved = Math.max(0, totalSolved - verifiedSolved);
-  const streaks = calculateStreaks(user?.solvedHistory);
+  const unifiedHistory = mergeSolvedActivityHistory(user?.solvedHistory, verifiedProgressDocs);
+  const streaks = calculateStreaks(unifiedHistory);
   const completionPercentage =
     totalQuestions > 0 ? Number(((totalSolved / totalQuestions) * 100).toFixed(1)) : 0;
 

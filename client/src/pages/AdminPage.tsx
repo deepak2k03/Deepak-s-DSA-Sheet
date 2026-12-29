@@ -1,21 +1,29 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
+  ArrowLeft,
   Boxes,
+  Calendar,
+  Check,
   CheckCircle2,
+  ChevronDown,
+  ClipboardList,
   FileCode,
   Flame,
-  FolderTree,
+  Layers,
   LayoutDashboard,
+  LogOut,
+  Menu,
   RefreshCw,
-  Shield,
+  ShieldCheck,
   Trophy,
+  User as UserIcon,
   Users,
   X,
 } from 'lucide-react';
-import AnimatedBackground from '../components/AnimatedBackground';
-import Footer from '../components/Footer';
+import ThemeToggle from '../components/ThemeToggle';
+import { UserAvatar } from '../components/UserAvatar';
 import { apiUrl } from '../config';
 import {
   defaultTopics,
@@ -27,7 +35,13 @@ import {
   type VisualizerAlgorithm,
   type VisualizerType,
 } from '../data/visualizers';
-import { getStoredToken } from '../utils/auth';
+import {
+  AUTH_STATE_EVENT,
+  clearAuthSession,
+  getStoredToken,
+  getStoredUser,
+  type StoredUser,
+} from '../utils/auth';
 import { getCanonicalTopicSlug } from '../utils/topics';
 import {
   checkR2Status,
@@ -38,7 +52,7 @@ import {
   type VisualizerCategoryItem,
 } from '../utils/visualizerApi';
 
-import { AdminOverviewTab } from './admin/AdminOverviewTab';
+import { AdminOverviewTab, type OverviewQuickNavTarget } from './admin/AdminOverviewTab';
 import { AdminUsersTab } from './admin/AdminUsersTab';
 import { AdminAuditTab } from './admin/AdminAuditTab';
 import { AdminTopicsTab, type TopicFormState } from './admin/AdminTopicsTab';
@@ -73,6 +87,7 @@ const defaultVisualizerForm: VisualizerFormState = {
   operations: [],
   problemId: '',
   category: 'Searching',
+  previewPreset: '',
   difficulty: 'Medium',
   description: '',
   timeBest: 'O(1)',
@@ -110,11 +125,20 @@ const defaultLeaderboardConfig: LeaderboardConfigState = {
 const VALID_ADMIN_TABS: AdminTab[] = ['overview', 'topics', 'problems', 'visualizers', 'users', 'potd', 'leaderboard', 'verification', 'audit'];
 
 const AdminPage: React.FC = () => {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = searchParams.get('tab') as AdminTab;
   const [activeTab, setActiveTab] = useState<AdminTab>(
     VALID_ADMIN_TABS.includes(initialTab) ? initialTab : 'overview'
   );
+  const [overviewDays, setOverviewDays] = useState<7 | 14 | 30>(7);
+  const [isTimeframeOpen, setIsTimeframeOpen] = useState(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+  const [currentUser, setCurrentUser] = useState<StoredUser | null>(() => getStoredUser());
+  const timeframeRef = useRef<HTMLDivElement>(null);
+  const userMenuRef = useRef<HTMLDivElement>(null);
+  const didDaysMountRef = useRef(false);
   const [confirmDialog, setConfirmDialog] = useState<{
     isOpen: boolean;
     title: string;
@@ -397,7 +421,7 @@ const AdminPage: React.FC = () => {
       });
 
       const [overviewData, topicsData, problemsData, visualizersData, usersData, auditData] = await Promise.all([
-        getJson('/api/admin/overview'),
+        getJson(`/api/admin/overview?days=${overviewDays}`),
         getJson(`/api/admin/topics${topicsQuery}`),
         getJson(`/api/admin/problems${problemsQuery}`),
         getJson(`/api/admin/visualizers${visualizersQuery}`),
@@ -523,12 +547,75 @@ const AdminPage: React.FC = () => {
     usersPagination.limit,
     auditPagination.page,
     auditPagination.limit,
+    overviewDays,
   ]);
 
   useEffect(() => {
     loadAdminData();
     refreshR2Status();
   }, []);
+
+  // Keep top-bar user avatar/details synchronized when auth state or avatar changes
+  useEffect(() => {
+    const syncUser = () => setCurrentUser(getStoredUser());
+    window.addEventListener(AUTH_STATE_EVENT, syncUser);
+    window.addEventListener('storage', syncUser);
+    return () => {
+      window.removeEventListener(AUTH_STATE_EVENT, syncUser);
+      window.removeEventListener('storage', syncUser);
+    };
+  }, []);
+
+  // Close header/filter popovers and mobile drawer on outside click or Escape
+  useEffect(() => {
+    const handlePointerDown = (event: MouseEvent) => {
+      if (timeframeRef.current && !timeframeRef.current.contains(event.target as Node)) {
+        setIsTimeframeOpen(false);
+      }
+      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
+        setIsUserMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsTimeframeOpen(false);
+        setIsUserMenuOpen(false);
+        setIsMobileSidebarOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
+
+  // Refetch only overview telemetry when timeframe selector (7 / 14 / 30 days) changes
+  useEffect(() => {
+    if (!didDaysMountRef.current) {
+      didDaysMountRef.current = true;
+      return;
+    }
+    const token = getStoredToken();
+    if (!token) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(apiUrl(`/api/admin/overview?days=${overviewDays}`), {
+          headers: getAuthHeaders(),
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!cancelled) setOverview(data);
+      } catch {
+        // Keep current telemetry visible if transient error occurs
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [overviewDays, getAuthHeaders]);
 
   // Sync active tab to URL ?tab=...
   useEffect(() => {
@@ -808,7 +895,7 @@ const AdminPage: React.FC = () => {
     if (!token) return;
     try {
       const res = await fetch(apiUrl(`/api/admin/topics/${id}/restore`), {
-        method: 'PATCH',
+        method: 'POST',
         headers: getAuthHeaders(),
       });
       if (!res.ok) throw new Error(await res.text());
@@ -836,11 +923,11 @@ const AdminPage: React.FC = () => {
     if (!token) return;
     setSaving(true);
     try {
-      const orders = topics.map((t, idx) => ({ id: t.id, order: idx + 1 }));
+      const updates = topics.map((t, idx) => ({ id: t.id, order: idx + 1 }));
       const res = await fetch(apiUrl('/api/admin/topics/reorder'), {
-        method: 'PATCH',
+        method: 'PUT',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ orders }),
+        body: JSON.stringify({ updates }),
       });
       if (!res.ok) throw new Error(await res.text());
       withNotice('Topic order saved!');
@@ -917,7 +1004,7 @@ const AdminPage: React.FC = () => {
     if (!token) return;
     try {
       const res = await fetch(apiUrl(`/api/admin/problems/${id}/restore`), {
-        method: 'PATCH',
+        method: 'POST',
         headers: getAuthHeaders(),
       });
       if (!res.ok) throw new Error(await res.text());
@@ -945,11 +1032,11 @@ const AdminPage: React.FC = () => {
     if (!token) return;
     setSaving(true);
     try {
-      const orders = problems.map((p, idx) => ({ id: p.id, order: idx + 1 }));
+      const updates = problems.map((p, idx) => ({ id: p.id, order: idx + 1 }));
       const res = await fetch(apiUrl('/api/admin/problems/reorder'), {
-        method: 'PATCH',
+        method: 'PUT',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ orders }),
+        body: JSON.stringify({ updates }),
       });
       if (!res.ok) throw new Error(await res.text());
       withNotice('Problem order saved!');
@@ -974,8 +1061,8 @@ const AdminPage: React.FC = () => {
         method: 'POST',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
-          problemId: Number(selectedPotdProblemId),
-          scheduledDate: potdScheduledDate,
+          problemId: selectedPotdProblemId,
+          date: potdScheduledDate,
           customDescription: potdCustomDescription || undefined,
           customEstimatedTime: potdCustomEstimatedTime || undefined,
           customFocusArea: potdCustomFocusArea || undefined,
@@ -1068,6 +1155,7 @@ const AdminPage: React.FC = () => {
       operations: vis.operations || [],
       problemId: vis.problemId ? String(vis.problemId) : '',
       category: vis.category,
+      previewPreset: vis.previewPreset || '',
       difficulty: vis.difficulty,
       description: vis.description,
       timeBest: vis.timeComplexity?.best || 'O(1)',
@@ -1104,6 +1192,7 @@ const AdminPage: React.FC = () => {
       formData.append('operations', JSON.stringify(visualizerForm.operations || []));
       formData.append('problemId', visualizerForm.problemId || '');
       formData.append('category', visualizerForm.category);
+      formData.append('previewPreset', visualizerForm.previewPreset || '');
       formData.append('difficulty', visualizerForm.difficulty);
       formData.append('description', visualizerForm.description.trim());
       formData.append('timeBest', visualizerForm.timeBest.trim());
@@ -1347,113 +1436,418 @@ const AdminPage: React.FC = () => {
     }
   };
 
-  const tabs: Array<{ id: AdminTab; label: string; icon: React.ReactNode; badge?: number }> = [
-    { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={16} /> },
-    { id: 'topics', label: 'Topics', icon: <FolderTree size={16} />, badge: topicsPagination.total || topics.length },
-    { id: 'problems', label: 'Sheet Problems', icon: <FileCode size={16} />, badge: problemsPagination.total || problems.length },
-    { id: 'visualizers', label: 'Visualizers', icon: <Boxes size={16} />, badge: visualizersPagination.total || visualizers.length },
-    { id: 'users', label: 'Users & Access', icon: <Users size={16} />, badge: usersPagination.total || users.length },
-    { id: 'potd', label: 'POTD Control', icon: <Flame size={16} /> },
-    { id: 'leaderboard', label: 'Leaderboard', icon: <Trophy size={16} /> },
-    { id: 'verification', label: 'Verification', icon: <Shield size={16} /> },
-    { id: 'audit', label: 'Audit Log', icon: <Shield size={16} /> },
+  const sidebarGroups: Array<{
+    groupLabel: string;
+    items: Array<{ id: AdminTab; label: string; icon: React.ReactNode; badge?: number }>;
+  }> = [
+    {
+      groupLabel: 'PLATFORM',
+      items: [
+        { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={15} /> },
+        {
+          id: 'topics',
+          label: 'Topics',
+          icon: <Layers size={15} />,
+          badge: overview?.stats?.topics ?? (topicsPagination.total || topics.length),
+        },
+        {
+          id: 'problems',
+          label: 'Sheet Problems',
+          icon: <FileCode size={15} />,
+          badge: overview?.stats?.problems ?? (problemsPagination.total || problems.length),
+        },
+        {
+          id: 'visualizers',
+          label: 'Visualizers',
+          icon: <Boxes size={15} />,
+          badge: overview?.stats?.visualizers ?? (visualizersPagination.total || visualizers.length),
+        },
+      ],
+    },
+    {
+      groupLabel: 'MANAGEMENT',
+      items: [
+        { id: 'users', label: 'Users & Access', icon: <Users size={15} /> },
+        { id: 'potd', label: 'POTD Control', icon: <Flame size={15} /> },
+        { id: 'leaderboard', label: 'Leaderboard', icon: <Trophy size={15} /> },
+      ],
+    },
+    {
+      groupLabel: 'TRUST & COMPLIANCE',
+      items: [
+        {
+          id: 'verification',
+          label: 'Verification',
+          icon: <ShieldCheck size={15} />,
+          badge:
+            typeof overview?.stats?.pendingVerifications === 'number' && overview.stats.pendingVerifications > 0
+              ? overview.stats.pendingVerifications
+              : undefined,
+        },
+        { id: 'audit', label: 'Audit Log', icon: <ClipboardList size={15} /> },
+      ],
+    },
   ];
 
-  return (
-    <div className="relative min-h-screen bg-[var(--bg-base)] text-[var(--text-primary)] transition-colors">
-      <AnimatedBackground />
+  const activeTabItem = sidebarGroups.flatMap((g) => g.items).find((t) => t.id === activeTab);
 
-      <main className="relative z-10 mx-auto max-w-[1720px] px-4 py-8 sm:px-6 lg:px-8">
-        {/* Header */}
-        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--text-primary)]">
-              Platform Control Center
-            </h1>
-            <p className="mt-1 text-sm text-[var(--text-secondary)]">
-              Manage problems, topics, interactive visualizers, daily challenge, leaderboard rules, and access.
+  const selectTab = (tab: AdminTab) => {
+    setActiveTab(tab);
+    setIsMobileSidebarOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOverviewNavigate = (
+    tab: OverviewQuickNavTarget,
+    options?: {
+      resetProblemForm?: boolean;
+      resetTopicForm?: boolean;
+      topicFilter?: string;
+      userRoleFilter?: string;
+    }
+  ) => {
+    if (options?.resetProblemForm) resetProblemForm();
+    if (options?.resetTopicForm) resetTopicForm();
+    if (options?.topicFilter !== undefined) setProblemTopicFilter(options.topicFilter);
+    if (options?.userRoleFilter !== undefined) {
+      setUserRoleFilter(options.userRoleFilter);
+      setUsersPagination((p) => ({ ...p, page: 1 }));
+    }
+    selectTab(tab);
+  };
+
+  const handleAdminSignOut = () => {
+    clearAuthSession();
+    setIsUserMenuOpen(false);
+    navigate('/login');
+  };
+
+  const renderSidebarNav = () => (
+    <div className="flex h-full flex-col">
+      {/* Brand */}
+      <div className="px-5 pt-5 pb-4">
+        <Link
+          to="/"
+          onClick={() => setIsMobileSidebarOpen(false)}
+          className="flex items-center gap-2.5 group"
+        >
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center">
+            <img src="/logo.png" alt="DSA Sheet" className="h-full w-full object-contain" />
+          </div>
+          <span className="text-[15px] font-bold tracking-tight text-[var(--text-primary)]">
+            DSA Sheet
+          </span>
+        </Link>
+        <p className="mt-2.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+          ADMIN CONSOLE
+        </p>
+      </div>
+
+      {/* Grouped Navigation */}
+      <nav aria-label="Admin Console Navigation" className="flex-1 overflow-y-auto px-3 py-2 space-y-5">
+        {sidebarGroups.map((group) => (
+          <div key={group.groupLabel}>
+            <p className="px-2.5 mb-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">
+              {group.groupLabel}
             </p>
+            <div className="space-y-0.5">
+              {group.items.map((item) => {
+                const isActive = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => selectTab(item.id)}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors ${
+                      isActive
+                        ? 'bg-[#f59e0b]/12 text-[#b45309] dark:bg-[#f59e0b]/14 dark:text-[#fbbf24] font-semibold'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`shrink-0 ${
+                          isActive
+                            ? 'text-[#d97706] dark:text-[#f59e0b]'
+                            : 'text-[var(--text-muted)]'
+                        }`}
+                      >
+                        {item.icon}
+                      </span>
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {typeof item.badge === 'number' && (
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+                          isActive
+                            ? 'bg-[#f59e0b]/20 text-[#92400e] dark:bg-white/10 dark:text-[#fde68a]'
+                            : 'bg-[var(--bg-surface-muted)] text-[var(--text-muted)]'
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
+        ))}
+      </nav>
 
-          <div className="flex items-center gap-3">
+      {/* Bottom utility link */}
+      <div className="border-t border-[var(--border-subtle)] p-3">
+        <Link
+          to="/"
+          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
+        >
+          <ArrowLeft size={14} />
+          <span>Back to DSA Sheet</span>
+        </Link>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-[var(--bg-base)] text-[var(--text-primary)] transition-colors flex">
+      {/* Desktop Fixed Sidebar */}
+      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-[236px] lg:flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+        {renderSidebarNav()}
+      </aside>
+
+      {/* Mobile Drawer Sidebar */}
+      {isMobileSidebarOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+            onClick={() => setIsMobileSidebarOpen(false)}
+          />
+          <aside className="relative z-10 w-[260px] max-w-[82vw] h-full border-r border-[var(--border-default)] bg-[var(--bg-surface)] shadow-2xl">
             <button
               type="button"
-              onClick={() => loadAdminData(true)}
-              disabled={refreshing}
-              className="button-secondary !py-2 !px-4 text-xs sm:text-sm disabled:opacity-60"
+              onClick={() => setIsMobileSidebarOpen(false)}
+              aria-label="Close navigation menu"
+              className="absolute right-3 top-4 rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
             >
-              <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
-              <span>{refreshing ? 'Refreshing...' : 'Refresh'}</span>
+              <X size={18} />
             </button>
-          </div>
+            {renderSidebarNav()}
+          </aside>
         </div>
+      )}
 
-        {/* Global Notices / Alerts */}
-        {error && (
-          <div className="mb-6 flex items-center justify-between rounded-2xl border border-rose-500/20 bg-rose-500/10 p-4 text-sm text-rose-600 dark:text-rose-300">
-            <div className="flex items-center gap-2">
-              <AlertCircle size={18} className="shrink-0" />
-              <span>{error}</span>
-            </div>
-            <button type="button" onClick={() => setError(null)} className="rounded-lg p-1 hover:bg-rose-500/20">
-              <X size={16} />
-            </button>
-          </div>
-        )}
-
-        {notice && (
-          <div className="mb-6 flex items-center justify-between rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-4 text-sm text-emerald-700 dark:text-emerald-300">
-            <div className="flex items-center gap-2">
-              <CheckCircle2 size={18} className="shrink-0" />
-              <span>{notice}</span>
-            </div>
-            <button type="button" onClick={() => setNotice(null)} className="rounded-lg p-1 hover:bg-emerald-500/20">
-              <X size={16} />
-            </button>
-          </div>
-        )}
-
-        {/* Navigation Tabs Bar */}
-        <div className="mb-6 flex overflow-x-auto pb-2 scrollbar-none gap-1.5 border-b border-[var(--border-subtle)]">
-          {tabs.map((tab) => (
+      {/* Main Content Area */}
+      <div className="flex-1 min-w-0 lg:pl-[236px] flex flex-col min-h-screen">
+        {/* Top Admin Bar: Breadcrumb + Utilities */}
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-base)]/90 backdrop-blur-md px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3 min-w-0">
             <button
-              key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
-                activeTab === tab.id
-                  ? 'bg-[var(--text-primary)] text-[var(--text-inverted)] shadow-[var(--shadow-xs)]'
-                  : 'text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
-              }`}
+              onClick={() => setIsMobileSidebarOpen(true)}
+              aria-label="Open navigation menu"
+              className="lg:hidden inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
-              {tab.icon}
-              <span>{tab.label}</span>
-              {typeof tab.badge === 'number' && (
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                    activeTab === tab.id
-                      ? 'bg-black/15 dark:bg-black/25 text-[var(--text-inverted)]'
-                      : 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)]'
-                  }`}
-                >
-                  {tab.badge}
-                </span>
-              )}
+              <Menu size={16} />
             </button>
-          ))}
-        </div>
-
-        {/* Active Tab View */}
-        {loading && !refreshing ? (
-          <div className="py-24 flex flex-col items-center justify-center text-center">
-            <RefreshCw size={28} className="animate-spin text-teal-500 mb-3" />
-            <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">Loading Control Center data...</p>
+            <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-[13px] min-w-0">
+              <button
+                type="button"
+                onClick={() => selectTab('overview')}
+                className="font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
+              >
+                Admin
+              </button>
+              <span className="text-[var(--text-muted)]">/</span>
+              <span className="truncate font-medium text-[var(--text-primary)]">
+                {activeTabItem?.label || 'Overview'}
+              </span>
+            </nav>
           </div>
-        ) : (
-          <>
-            {activeTab === 'overview' && (
-              <AdminOverviewTab overview={overview} onNavigateToPOTD={() => setActiveTab('potd')} />
+
+          <div className="flex items-center gap-2.5">
+            {activeTab !== 'overview' && (
+              <button
+                type="button"
+                onClick={() => loadAdminData(true)}
+                disabled={refreshing}
+                title="Refresh data"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface-hover)] disabled:opacity-60"
+              >
+                <RefreshCw size={13} className={refreshing ? 'animate-spin text-[#f59e0b]' : 'text-[var(--text-muted)]'} />
+                <span className="hidden sm:inline">{refreshing ? 'Refreshing...' : 'Refresh'}</span>
+              </button>
             )}
+            <ThemeToggle />
+            <div className="relative" ref={userMenuRef}>
+              <button
+                type="button"
+                onClick={() => setIsUserMenuOpen((prev) => !prev)}
+                aria-expanded={isUserMenuOpen}
+                aria-label="Admin account menu"
+                className="flex items-center gap-1.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-surface)] pl-1 pr-2 py-0.5 hover:border-[var(--border-strong)] transition-colors"
+              >
+                <UserAvatar user={currentUser} size={28} lazy={false} />
+                <ChevronDown
+                  size={13}
+                  className={`text-[var(--text-muted)] transition-transform ${isUserMenuOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
+
+              {isUserMenuOpen && (
+                <div className="absolute right-0 mt-2 w-56 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-xl overflow-hidden z-40">
+                  <div className="flex items-center gap-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3.5 py-2.5">
+                    <UserAvatar user={currentUser} size={32} lazy={false} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                        {currentUser?.name || currentUser?.username || 'Administrator'}
+                      </p>
+                      <p className="truncate text-[11px] text-[var(--text-muted)]">
+                        {currentUser?.email || 'Admin console'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="p-1.5 space-y-0.5">
+                    <Link
+                      to="/profile"
+                      onClick={() => setIsUserMenuOpen(false)}
+                      className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
+                    >
+                      <UserIcon size={14} />
+                      <span>My Profile</span>
+                    </Link>
+                    <Link
+                      to="/"
+                      onClick={() => setIsUserMenuOpen(false)}
+                      className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
+                    >
+                      <ArrowLeft size={14} />
+                      <span>Return to Site</span>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={handleAdminSignOut}
+                      className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10"
+                    >
+                      <LogOut size={14} />
+                      <span>Sign out</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8">
+          {/* Overview Header */}
+          {activeTab === 'overview' && (
+            <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-[var(--text-primary)]">
+                  Platform Control Center
+                </h1>
+                <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+                  Manage problems, topics, interactive visualizers, daily challenge, leaderboard rules, and access.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                <div className="relative" ref={timeframeRef}>
+                  <button
+                    type="button"
+                    onClick={() => setIsTimeframeOpen((prev) => !prev)}
+                    aria-expanded={isTimeframeOpen}
+                    className="inline-flex h-9 items-center gap-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 text-xs sm:text-[13px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface-hover)]"
+                  >
+                    <Calendar size={14} className="text-[var(--text-muted)]" />
+                    <span>Last {overviewDays} days</span>
+                    <ChevronDown
+                      size={14}
+                      className={`text-[var(--text-muted)] transition-transform ${isTimeframeOpen ? 'rotate-180' : ''}`}
+                    />
+                  </button>
+
+                  {isTimeframeOpen && (
+                    <div className="absolute right-0 mt-1.5 w-40 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-1 shadow-xl z-30">
+                      {([7, 14, 30] as const).map((option) => {
+                        const selected = overviewDays === option;
+                        return (
+                          <button
+                            key={option}
+                            type="button"
+                            onClick={() => {
+                              setOverviewDays(option);
+                              setIsTimeframeOpen(false);
+                            }}
+                            className={`w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                              selected
+                                ? 'bg-[#f59e0b]/12 text-[#b45309] dark:text-[#fbbf24]'
+                                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
+                            }`}
+                          >
+                            <span>Last {option} days</span>
+                            {selected && <Check size={13} />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => loadAdminData(true)}
+                  disabled={refreshing}
+                  className="inline-flex h-9 items-center gap-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-3.5 text-xs sm:text-[13px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface-hover)] disabled:opacity-60"
+                >
+                  <RefreshCw size={14} className={refreshing ? 'animate-spin text-[#f59e0b]' : 'text-[var(--text-muted)]'} />
+                  <span>{refreshing ? 'Refreshing...' : 'Refresh'}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Global Notices / Alerts */}
+          {error && (
+            <div className="mb-5 flex items-center justify-between rounded-xl border border-rose-500/25 bg-rose-500/10 p-3.5 text-sm text-rose-700 dark:text-rose-300">
+              <div className="flex items-center gap-2">
+                <AlertCircle size={17} className="shrink-0" />
+                <span>{error}</span>
+              </div>
+              <button type="button" onClick={() => setError(null)} className="rounded-lg p-1 hover:bg-rose-500/20">
+                <X size={15} />
+              </button>
+            </div>
+          )}
+
+          {notice && (
+            <div className="mb-5 flex items-center justify-between rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-3.5 text-sm text-emerald-700 dark:text-emerald-300">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 size={17} className="shrink-0" />
+                <span>{notice}</span>
+              </div>
+              <button type="button" onClick={() => setNotice(null)} className="rounded-lg p-1 hover:bg-emerald-500/20">
+                <X size={15} />
+              </button>
+            </div>
+          )}
+
+          {/* Active Tab View */}
+          {loading && !overview ? (
+            <div className="py-24 flex flex-col items-center justify-center text-center">
+              <RefreshCw size={26} className="animate-spin text-[#f59e0b] mb-3" />
+              <p className="text-sm font-medium text-[var(--text-muted)]">Loading Control Center data...</p>
+            </div>
+          ) : (
+            <>
+              {activeTab === 'overview' && (
+                <AdminOverviewTab
+                  overview={overview}
+                  days={overviewDays}
+                  onNavigateTab={handleOverviewNavigate}
+                />
+              )}
 
         {activeTab === 'topics' && (
           <AdminTopicsTab
@@ -1760,8 +2154,7 @@ const AdminPage: React.FC = () => {
           </div>
         )}
       </main>
-
-      <Footer />
+      </div>
     </div>
   );
 };

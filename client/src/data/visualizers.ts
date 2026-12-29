@@ -42,6 +42,7 @@ export interface VisualizerAlgorithm {
   problemDifficulty?: string;
   problemLink?: string;
   category: AlgorithmCategory;
+  previewPreset?: string;
   difficulty: AlgorithmDifficulty;
   description: string;
   htmlPath?: string;

@@ -42,6 +42,7 @@ const {
 const { getCanonicalTopicSlug, slugifyTopic } = require('../utils/topics');
 const { sanitizeUser } = require('../utils/userAccess');
 const { escapeRegex } = require('../utils/username');
+const { parsePreviewPreset } = require('../utils/visualizerPresets');
 const { signVisualizerPreviewToken } = require('../utils/tokenSecurity');
 const { writeAuditLog } = require('../utils/audit');
 const {
@@ -178,36 +179,131 @@ const getLastNDaysKeys = (days) => {
   return keys;
 };
 
+const AUDIT_EVENT_TYPE_MAP = {
+  problem: 'Problem',
+  topic: 'Topic',
+  potd: 'POTD',
+  visualizer: 'Visualizer',
+  user: 'User',
+  coding_platform_connection: 'Verification',
+  problem_verification_evidence: 'Verification',
+  verification_settings: 'Verification',
+  leaderboard_settings: 'Leaderboard',
+};
+
+const formatAuditEventSummary = (log) => {
+  const action = String(log?.action || '');
+  const meta = log?.metadata || {};
+  const entityId = log?.entityId || '';
+
+  if (action === 'admin.problem.create') return `Problem #${meta.id || entityId} added`;
+  if (action === 'admin.problem.update') return `Problem #${meta.id || entityId} updated`;
+  if (action === 'admin.problem.soft_delete') return `Problem #${meta.id || entityId} archived`;
+  if (action === 'admin.problem.restore') return `Problem #${meta.id || entityId} restored`;
+  if (action === 'admin.problem.reorder') return `Reordered ${meta.count || ''} problems`.trim();
+  if (action === 'admin.topic.create') return `Topic "${meta.slug || entityId}" created`;
+  if (action === 'admin.topic.update') return `Topic "${meta.slug || entityId}" updated`;
+  if (action === 'admin.topic.soft_delete') return `Topic "${meta.slug || entityId}" archived`;
+  if (action === 'admin.topic.restore') return `Topic "${meta.slug || entityId}" restored`;
+  if (action === 'admin.potd.set') return `POTD scheduled for ${entityId || 'today'}`;
+  if (action === 'admin.visualizer.create') return `Visualizer "${meta.name || meta.slug || ''}" created`;
+  if (action === 'admin.visualizer.update') return `Visualizer "${meta.name || meta.slug || ''}" updated`;
+  if (action === 'admin.visualizer.status_toggle') {
+    return `Visualizer "${meta.slug || ''}" set to ${meta.status === 'available' ? 'Live' : 'Draft'}`;
+  }
+  if (action === 'admin.user.update_access') {
+    return `User access updated (${meta.role || 'user'}, ${meta.isActive === false ? 'disabled' : 'active'})`;
+  }
+  if (action === 'auth.signup') return `New user registered (${log.actorEmail || 'local'})`;
+  if (action === 'auth.google_signup') return `New Google user registered`;
+  if (action === 'auth.login' || action === 'auth.google_login') {
+    return `User signed in (${log.actorEmail || 'account'})`;
+  }
+  if (action === 'coding_profile.ownership_verified') {
+    return `${meta.platform || 'Platform'} handle verified (${meta.username || ''})`.trim();
+  }
+  if (action.startsWith('admin.verification.connection.approve')) {
+    return `Approved ${meta.platform || ''} handle (${meta.username || ''})`.trim();
+  }
+  if (action.startsWith('admin.verification.')) {
+    return `Verification audit action (${action.replace('admin.verification.', '')})`;
+  }
+  return action.replace(/[._]+/g, ' ');
+};
+
 router.get('/overview', async (req, res) => {
   try {
-    const userKeys = getLastNDaysKeys(7);
+    const rawDays = Number.parseInt(req.query.days, 10);
+    const days = [7, 14, 30].includes(rawDays) ? rawDays : 7;
+    const userKeys = getLastNDaysKeys(days);
     const oldestDayStart = new Date(`${userKeys[0]}T00:00:00.000Z`);
 
-    const [problems, topics, todayPotd, visualizersCount] = await Promise.all([
-      Problem.find({ isDeleted: { $ne: true } }).select('id title topic').lean(),
+    const useAggregate =
+      mongoose.connection.readyState === 1 &&
+      typeof User.aggregate === 'function' &&
+      User.find === mongoose.Model.find;
+
+    const hasOptionalModels = mongoose.connection.readyState === 1;
+
+    const [
+      problems,
+      topics,
+      todayPotd,
+      visualizersCount,
+      pendingManualVerifications,
+      recentAuditDocs,
+      recentVerifiedDocs,
+    ] = await Promise.all([
+      Problem.find({ isDeleted: { $ne: true } }).select('id title topic createdAt').lean(),
       Topic.find({ isDeleted: { $ne: true } }).lean(),
       POTD.findOne({ date: new Date().toISOString().split('T')[0] }).populate('problem').lean(),
       Visualizer.countDocuments({ isDeleted: { $ne: true } }),
+      hasOptionalModels || CodingPlatformConnection.countDocuments !== mongoose.Model.countDocuments
+        ? CodingPlatformConnection.countDocuments({
+            connectionStatus: 'ACTIVE',
+            ownershipStatus: 'MANUAL_REVIEW',
+          })
+        : Promise.resolve(0),
+      hasOptionalModels || AuditLog.find !== mongoose.Model.find
+        ? AuditLog.find({})
+            .sort({ createdAt: -1 })
+            .limit(8)
+            .select('action entityType entityId actorEmail metadata createdAt')
+            .lean()
+        : Promise.resolve([]),
+      hasOptionalModels || ProblemVerificationEvidence.find !== mongoose.Model.find
+        ? ProblemVerificationEvidence.find({ eligibilityStatus: 'ELIGIBLE' })
+            .sort({ verifiedAt: -1 })
+            .limit(4)
+            .select('problemId platform verifiedAt')
+            .lean()
+        : Promise.resolve([]),
     ]);
 
     const newUsersByDayMap = Object.fromEntries(userKeys.map((k) => [k, 0]));
     const solvesByDayMap = Object.fromEntries(userKeys.map((k) => [k, 0]));
+    const activeUsersByDayMap = Object.fromEntries(userKeys.map((k) => [k, 0]));
+    const problemsAddedByDayMap = Object.fromEntries(userKeys.map((k) => [k, 0]));
     const topicSolveCounts = {};
     const problemTopicMap = Object.fromEntries(
       problems.map((problem) => [String(problem.id), getCanonicalTopicSlug(problem.topic)]),
     );
+
+    problems.forEach((problem) => {
+      if (!problem.createdAt) return;
+      const key = getDateKey(problem.createdAt);
+      if (key in problemsAddedByDayMap) {
+        problemsAddedByDayMap[key] += 1;
+      }
+    });
 
     let totalUsersCount = 0;
     let activeUsersCount = 0;
     let adminCount = 0;
     let totalSolved = 0;
 
-    if (
-      mongoose.connection.readyState === 1 &&
-      typeof User.aggregate === 'function' &&
-      User.find === mongoose.Model.find
-    ) {
-      const [countsAgg, newUsersAgg, solvesDayAgg, solvesTopicAgg] = await Promise.all([
+    if (useAggregate) {
+      const [countsAgg, newUsersAgg, solvesDayAgg, activeDayAgg, solvesTopicAgg] = await Promise.all([
         User.aggregate([
           {
             $group: {
@@ -243,6 +339,19 @@ router.get('/overview', async (req, res) => {
         ]),
         User.aggregate([
           { $unwind: '$solvedHistory' },
+          { $match: { 'solvedHistory.solvedAt': { $gte: oldestDayStart } } },
+          {
+            $group: {
+              _id: {
+                day: { $dateToString: { format: '%Y-%m-%d', date: '$solvedHistory.solvedAt' } },
+                uid: '$_id',
+              },
+            },
+          },
+          { $group: { _id: '$_id.day', count: { $sum: 1 } } },
+        ]),
+        User.aggregate([
+          { $unwind: '$solvedHistory' },
           { $group: { _id: '$solvedHistory.problemId', count: { $sum: 1 } } },
         ]),
       ]);
@@ -258,6 +367,9 @@ router.get('/overview', async (req, res) => {
       });
       solvesDayAgg.forEach((row) => {
         if (row._id in solvesByDayMap) solvesByDayMap[row._id] = row.count;
+      });
+      activeDayAgg.forEach((row) => {
+        if (row._id in activeUsersByDayMap) activeUsersByDayMap[row._id] = row.count;
       });
       solvesTopicAgg.forEach((row) => {
         const topicSlug = problemTopicMap[String(row._id)] || '';
@@ -276,7 +388,9 @@ router.get('/overview', async (req, res) => {
         0,
       );
 
-      users.forEach((user) => {
+      const dayActiveUserSets = Object.fromEntries(userKeys.map((k) => [k, new Set()]));
+
+      users.forEach((user, uidx) => {
         if (user.createdAt) {
           const key = getDateKey(user.createdAt);
           if (key in newUsersByDayMap) newUsersByDayMap[key] += 1;
@@ -285,12 +399,17 @@ router.get('/overview', async (req, res) => {
           const dayKey = getDateKey(entry.solvedAt || new Date());
           if (dayKey in solvesByDayMap) {
             solvesByDayMap[dayKey] += 1;
+            dayActiveUserSets[dayKey]?.add(String(user._id || uidx));
           }
           const topicSlug = problemTopicMap[String(entry.problemId)] || '';
           if (topicSlug) {
             topicSolveCounts[topicSlug] = (topicSolveCounts[topicSlug] || 0) + 1;
           }
         });
+      });
+
+      userKeys.forEach((k) => {
+        activeUsersByDayMap[k] = dayActiveUserSets[k]?.size || 0;
       });
     }
 
@@ -306,7 +425,42 @@ router.get('/overview', async (req, res) => {
         };
       });
 
+    // Build real recent activity feed from AuditLog + recent verified completions
+    const activityEvents = [];
+    for (const log of recentAuditDocs || []) {
+      activityEvents.push({
+        id: String(log._id || `${log.action}-${log.createdAt}`),
+        title: formatAuditEventSummary(log),
+        type: AUDIT_EVENT_TYPE_MAP[log.entityType] || 'Security',
+        timestamp: log.createdAt ? new Date(log.createdAt).toISOString() : null,
+      });
+    }
+    for (const ev of recentVerifiedDocs || []) {
+      activityEvents.push({
+        id: `ver-${String(ev._id || `${ev.problemId}-${ev.verifiedAt}`)}`,
+        title: `Solution verified (Problem #${ev.problemId})`,
+        type: 'Verification',
+        timestamp: ev.verifiedAt ? new Date(ev.verifiedAt).toISOString() : null,
+      });
+    }
+    activityEvents.sort((a, b) => {
+      const ams = a.timestamp ? new Date(a.timestamp).getTime() : 0;
+      const bms = b.timestamp ? new Date(b.timestamp).getTime() : 0;
+      return bms - ams;
+    });
+
+    // Build cumulative KPI sparkline series matching the requested days window
+    const buildCumulativeSparkline = (dailyAddedMap, currentTotal) => {
+      const windowSum = userKeys.reduce((acc, k) => acc + (dailyAddedMap[k] || 0), 0);
+      let running = Math.max(0, currentTotal - windowSum);
+      return userKeys.map((k) => {
+        running += dailyAddedMap[k] || 0;
+        return { date: k, value: running };
+      });
+    };
+
     return res.json({
+      days,
       stats: {
         users: totalUsersCount,
         activeUsers: activeUsersCount,
@@ -315,12 +469,17 @@ router.get('/overview', async (req, res) => {
         topics: topics.length,
         visualizers: visualizersCount,
         totalSolved,
+        pendingVerifications: pendingManualVerifications || 0,
       },
       trends: {
         newUsersByDay: userKeys.map((k) => ({ date: k, value: newUsersByDayMap[k] || 0 })),
         solvesByDay: userKeys.map((k) => ({ date: k, value: solvesByDayMap[k] || 0 })),
+        activeUsersByDay: userKeys.map((k) => ({ date: k, value: activeUsersByDayMap[k] || 0 })),
+        totalUsersSparkline: buildCumulativeSparkline(newUsersByDayMap, totalUsersCount),
+        totalProblemsSparkline: buildCumulativeSparkline(problemsAddedByDayMap, problems.length),
         topTopics,
       },
+      recentActivity: activityEvents.slice(0, 6),
       potd: todayPotd && todayPotd.problem
         ? {
             problemId: String(todayPotd.problem._id),
@@ -338,6 +497,7 @@ router.get('/overview', async (req, res) => {
         : null,
     });
   } catch (error) {
+    console.error('Admin overview error:', error.message);
     return res.status(500).json({ msg: 'Server Error' });
   }
 });
@@ -1560,6 +1720,7 @@ router.get('/visualizers', async (req, res) => {
       ...vis,
       id: String(vis._id),
       type: vis.type || 'algorithm',
+      previewPreset: vis.previewPreset || '',
       renderUrl: `/api/visualizers/render/${vis.slug}`,
     }));
 
@@ -1588,6 +1749,7 @@ const createVisualizerHandler = async (req, res) => {
       name,
       slug: customSlug,
       category,
+      previewPreset,
       difficulty,
       description,
       timeComplexity,
@@ -1607,6 +1769,11 @@ const createVisualizerHandler = async (req, res) => {
 
     if (!name || !name.trim()) {
       return res.status(400).json({ msg: 'Visualizer name is required' });
+    }
+
+    const parsedPreset = parsePreviewPreset(previewPreset);
+    if (!parsedPreset.valid) {
+      return res.status(400).json({ msg: 'Invalid preview preset' });
     }
 
     const slug = (customSlug || name)
@@ -1729,6 +1896,7 @@ const createVisualizerHandler = async (req, res) => {
       problemDifficulty,
       problemLink,
       category: finalCategory,
+      previewPreset: parsedPreset.provided ? parsedPreset.value : '',
       difficulty: difficulty || problemDifficulty || 'Medium',
       description: (description || '').trim(),
       htmlPath,
@@ -1769,6 +1937,7 @@ const createVisualizerHandler = async (req, res) => {
       metadata: {
         slug,
         name: visualizer.name,
+        previewPreset: visualizer.previewPreset || '',
         storageType: visualizer.storageType,
         r2Key: visualizer.r2Key,
       },
@@ -1863,6 +2032,7 @@ router.put('/visualizers/:id', handleMulterUpload, async (req, res) => {
     const {
       name,
       category,
+      previewPreset,
       difficulty,
       description,
       timeComplexity,
@@ -1881,12 +2051,18 @@ router.put('/visualizers/:id', handleMulterUpload, async (req, res) => {
       problemId,
     } = req.body || {};
 
+    const parsedPreset = parsePreviewPreset(previewPreset);
+    if (parsedPreset.provided && !parsedPreset.valid) {
+      return res.status(400).json({ msg: 'Invalid preview preset' });
+    }
+
     const visualizer = await Visualizer.findById(id);
     if (!visualizer || visualizer.isDeleted) {
       return res.status(404).json({ msg: 'Visualizer not found' });
     }
 
     if (name && String(name).trim()) visualizer.name = String(name).trim();
+    if (parsedPreset.provided) visualizer.previewPreset = parsedPreset.value;
     if (category && String(category).trim()) {
       const finalCategory = String(category).trim();
       visualizer.category = finalCategory;
@@ -1985,7 +2161,13 @@ router.put('/visualizers/:id', handleMulterUpload, async (req, res) => {
       action: 'admin.visualizer.update',
       entityType: 'visualizer',
       entityId: String(visualizer._id),
-      metadata: { slug: visualizer.slug, name: visualizer.name, type: visualizer.type, status: visualizer.status },
+      metadata: {
+        slug: visualizer.slug,
+        name: visualizer.name,
+        type: visualizer.type,
+        status: visualizer.status,
+        previewPreset: visualizer.previewPreset || '',
+      },
     });
 
     const responseData = visualizer.toObject();

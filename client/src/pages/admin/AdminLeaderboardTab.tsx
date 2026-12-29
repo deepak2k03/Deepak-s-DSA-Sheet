@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  Trophy,
   RefreshCw,
   Eye,
   ExternalLink,
@@ -62,38 +61,27 @@ export const AdminLeaderboardTab: React.FC<AdminLeaderboardTabProps> = ({
 }) => {
   return (
     <section className="space-y-6">
-      {/* Header with Title & Quick Links */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2.5">
-            <Trophy className="text-amber-500" size={24} />
-            Leaderboard Control &amp; Settings
-          </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Manage platform-wide leaderboard visibility, podium display, column metrics, deterministic ranking rules, and cache performance.
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={handleRefreshLeaderboardCache}
-            disabled={refreshingLeaderboard}
-            className="button-secondary !py-2 !px-4 text-xs sm:text-sm disabled:opacity-60"
-          >
-            <RefreshCw size={14} className={refreshingLeaderboard ? 'animate-spin' : ''} />
-            <span>{refreshingLeaderboard ? 'Recalculating...' : 'Force Refresh Cache'}</span>
-          </button>
-          <a
-            href="/leaderboard"
-            target="_blank"
-            rel="noreferrer"
-            className="button-secondary !py-2 !px-4 text-xs sm:text-sm"
-          >
-            <Eye size={15} />
-            <span>View Public Leaderboard</span>
-            <ExternalLink size={13} className="text-[var(--text-muted)]" />
-          </a>
-        </div>
+      {/* Quick Actions */}
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        <button
+          type="button"
+          onClick={handleRefreshLeaderboardCache}
+          disabled={refreshingLeaderboard}
+          className="button-secondary !py-2 !px-4 text-xs sm:text-sm disabled:opacity-60"
+        >
+          <RefreshCw size={14} className={refreshingLeaderboard ? 'animate-spin' : ''} />
+          <span>{refreshingLeaderboard ? 'Recalculating...' : 'Force Refresh Cache'}</span>
+        </button>
+        <a
+          href="/leaderboard"
+          target="_blank"
+          rel="noreferrer"
+          className="button-secondary !py-2 !px-4 text-xs sm:text-sm"
+        >
+          <Eye size={15} />
+          <span>View Public Leaderboard</span>
+          <ExternalLink size={13} className="text-[var(--text-muted)]" />
+        </a>
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_420px] items-start">

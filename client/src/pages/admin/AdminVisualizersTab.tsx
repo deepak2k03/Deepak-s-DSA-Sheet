@@ -19,6 +19,7 @@ import {
 import { SearchBox, FilterChip } from './AdminUIPrimitives';
 import type { VisualizerAlgorithm, VisualizerType } from '../../data/visualizers';
 import type { R2StatusResponse } from '../../utils/visualizerApi';
+import { getPreviewPresetLabel } from '../../components/visualizers/registry/previewKey';
 
 export interface AdminVisualizersTabProps {
   r2Status: R2StatusResponse | null;
@@ -133,6 +134,12 @@ export const AdminVisualizersTab: React.FC<AdminVisualizersTabProps> = ({
                 >
                   {vis.difficulty}
                 </span>
+
+                {vis.previewPreset && (
+                  <span className="rounded-full bg-slate-100 dark:bg-white/10 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:text-slate-300">
+                    Thumb: {getPreviewPresetLabel(vis.previewPreset)}
+                  </span>
+                )}
               </div>
 
               <h3

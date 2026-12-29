@@ -179,6 +179,116 @@ const buildSubmissionHistoryEntries = ({
   return sortableEntries.map((entry) => entry.item);
 };
 
+const parseSubmissionDateBounds = (query = {}) => {
+  const parseBoundary = (raw, isEnd) => {
+    if (!raw || typeof raw !== 'string') return null;
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      const iso = isEnd ? `${trimmed}T23:59:59.999Z` : `${trimmed}T00:00:00.000Z`;
+      const ms = new Date(iso).getTime();
+      return Number.isFinite(ms) ? ms : NaN;
+    }
+    const ms = new Date(trimmed).getTime();
+    return Number.isFinite(ms) ? ms : NaN;
+  };
+
+  const fromMs = parseBoundary(query.dateFrom, false);
+  const toMs = parseBoundary(query.dateTo, true);
+
+  if (Number.isNaN(fromMs) || Number.isNaN(toMs)) {
+    return { valid: false, msg: 'Invalid date range provided.' };
+  }
+  if (fromMs !== null && toMs !== null && fromMs > toMs) {
+    return { valid: false, msg: 'Start date cannot be later than end date.' };
+  }
+
+  return { valid: true, fromMs, toMs };
+};
+
+const extractSubmissionPlatforms = (entries = []) => {
+  const seen = new Set();
+  for (const item of entries) {
+    if (!item) continue;
+    if (item.verified && Array.isArray(item.verifiedPlatforms) && item.verifiedPlatforms.length > 0) {
+      for (const p of item.verifiedPlatforms) {
+        if (p) seen.add(String(p).toUpperCase());
+      }
+    } else if (item.source) {
+      seen.add(String(item.source).toUpperCase());
+    }
+  }
+  return Array.from(seen);
+};
+
+const filterAndSortSubmissionEntries = (entries = [], query = {}) => {
+  const search = typeof query.search === 'string' ? query.search.trim().toLowerCase() : '';
+  const platform = typeof query.platform === 'string' ? query.platform.trim().toUpperCase() : 'ALL';
+  const status = typeof query.status === 'string' ? query.status.trim().toLowerCase() : 'all';
+  const sort = typeof query.sort === 'string' && query.sort.trim().toLowerCase() === 'oldest'
+    ? 'oldest'
+    : 'newest';
+  const bounds = parseSubmissionDateBounds(query);
+
+  const filtered = entries.filter((item) => {
+    if (!item) return false;
+
+    if (search) {
+      const titleMatch = (item.title || '').toLowerCase().includes(search);
+      const idMatch = String(item.problemId || '').includes(search);
+      const topicMatch = (item.topic || '').toLowerCase().includes(search);
+      if (!titleMatch && !idMatch && !topicMatch) {
+        return false;
+      }
+    }
+
+    if (platform && platform !== 'ALL') {
+      if (platform === 'MANUAL') {
+        if (item.verified) return false;
+      } else {
+        const platforms = Array.isArray(item.verifiedPlatforms)
+          ? item.verifiedPlatforms.map((p) => String(p).toUpperCase())
+          : [];
+        const src = String(item.source || '').toUpperCase();
+        if (!item.verified || (!platforms.includes(platform) && src !== platform)) {
+          return false;
+        }
+      }
+    }
+
+    if (status === 'verified' && !item.verified) {
+      return false;
+    }
+    if (status === 'manual' && item.verified) {
+      return false;
+    }
+
+    if (bounds.valid && (bounds.fromMs !== null || bounds.toMs !== null)) {
+      const itemMs = toTimestampMs(item.submittedAt);
+      if (itemMs === null) return false;
+      if (bounds.fromMs !== null && itemMs < bounds.fromMs) return false;
+      if (bounds.toMs !== null && itemMs > bounds.toMs) return false;
+    }
+
+    return true;
+  });
+
+  if (sort === 'oldest') {
+    return [...filtered].sort((a, b) => {
+      const aMs = toTimestampMs(a.submittedAt);
+      const bMs = toTimestampMs(b.submittedAt);
+      if (aMs !== null && bMs === null) return -1;
+      if (aMs === null && bMs !== null) return 1;
+      if (aMs !== null && bMs !== null && aMs !== bMs) {
+        return aMs - bMs;
+      }
+      return Number(a.problemId || 0) - Number(b.problemId || 0);
+    });
+  }
+
+  return filtered;
+};
+
 const paginateSubmissions = (entries = [], page = 1, limit = DEFAULT_SUBMISSIONS_LIMIT) => {
   const safeLimit = Math.min(Math.max(Number(limit) || DEFAULT_SUBMISSIONS_LIMIT, 1), MAX_SUBMISSIONS_LIMIT);
   const safePage = Math.max(Number(page) || 1, 1);
@@ -216,6 +326,9 @@ module.exports = {
   DEFAULT_SUBMISSIONS_LIMIT,
   MAX_SUBMISSIONS_LIMIT,
   parseSubmissionPaging,
+  parseSubmissionDateBounds,
+  extractSubmissionPlatforms,
+  filterAndSortSubmissionEntries,
   buildSubmissionHistoryEntries,
   paginateSubmissions,
 };

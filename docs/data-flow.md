@@ -224,3 +224,30 @@ sequenceDiagram
         Frame->>Frame: Auto-scales viewport cleanly inside sandboxed iframe
     end
 ```
+
+---
+
+## 7. Resume Learning Activity & Topic Selection Flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User
+    participant TopicsUI as Topics Page
+    participant API as Progress & Problem Routers
+    participant ActivitySvc as topicActivityService
+    participant ResumeSvc as resumeLearningService
+    participant DB as MongoDB Atlas
+
+    User->>TopicsUI: Opens /topics (authenticated)
+    TopicsUI->>API: GET /api/progress/resume (JWT auth)
+    API->>ResumeSvc: getUserResumeSummary(req.userId)
+    ResumeSvc->>DB: Batch load Topics, Problems, User, Progress, Evidence & UserTopicActivity
+    ResumeSvc-->>TopicsUI: overallProgress + recommendedTopic + recentTopics (max 5)
+    User->>TopicsUI: Clicks Resume learning or selects dropdown topic
+    TopicsUI->>TopicsUI: Navigates to /topic/:slug?resumeProblem={nextProblemId} and highlights row
+    Note over User,ActivitySvc: Viewing or clicking never updates Last active
+    User->>API: Solves problem via POST /api/problems/sync or /verify
+    API->>ActivitySvc: recordTopicSolveActivity() monotonically (ignores older delayed events)
+    ActivitySvc->>DB: Upsert UserTopicActivity when new solve timestamp exceeds stored lastSolvedAt
+```

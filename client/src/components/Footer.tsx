@@ -1,11 +1,15 @@
 import React from 'react';
 import { Github, Twitter, Linkedin, Code2 } from 'lucide-react';
 
-const Footer: React.FC = () => {
+interface FooterProps {
+  className?: string;
+}
+
+const Footer: React.FC<FooterProps> = ({ className = 'mt-20' }) => {
   const currentYear = new Date().getFullYear();
 
   return (
-    <footer className="border-t border-[var(--border-subtle)] bg-[var(--bg-base)] mt-20">
+    <footer className={`border-t border-[var(--border-subtle)] bg-[var(--bg-base)] ${className}`}>
       <div className="w-full px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 2xl:px-16 py-8 flex flex-col md:flex-row justify-between items-center gap-4">
         <div className="flex items-center gap-2 text-[var(--text-muted)]">
           <Code2 size={18} />

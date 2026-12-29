@@ -30,6 +30,7 @@ export interface TopicDefinition {
   difficulty: TopicDifficulty;
   iconKey: string;
   problemCount?: number;
+  firstProblemId?: number | null;
   order?: number;
   isActive?: boolean;
   isDeleted?: boolean;

@@ -34,6 +34,7 @@ const PageLoader: React.FC = () => (
 
 function App() {
   const location = useLocation();
+  const isAdminConsole = location.pathname.startsWith('/admin');
 
   return (
     <ThemeProvider>
@@ -45,7 +46,7 @@ function App() {
           color: 'var(--text-primary)',
         }}
       >
-        <Header />
+        {!isAdminConsole && <Header />}
         <ErrorBoundary>
           <div key={location.pathname} className="page-transition">
             <Suspense fallback={<PageLoader />}>

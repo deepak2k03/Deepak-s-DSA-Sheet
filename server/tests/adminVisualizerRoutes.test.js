@@ -3,6 +3,7 @@ const assert = require('node:assert');
 const Visualizer = require('../models/Visualizer');
 const VisualizerCategory = require('../models/VisualizerCategory');
 const AuditLog = require('../models/AuditLog');
+const { parsePreviewPreset } = require('../utils/visualizerPresets');
 
 describe('admin visualizer update and status routes', () => {
   const adminRouter = require('../routes/admin');
@@ -170,6 +171,68 @@ describe('admin visualizer update and status routes', () => {
       assert.strictEqual(res.body.id, 'vis-123');
     } finally {
       Visualizer.findByIdAndUpdate = originalFindByIdAndUpdate;
+      AuditLog.create = originalAuditCreate;
+    }
+  });
+
+  it('validates previewPreset helper and saves or rejects presets on PUT /visualizers/:id', async () => {
+    assert.deepStrictEqual(parsePreviewPreset(undefined), { provided: false, valid: true, value: undefined });
+    assert.deepStrictEqual(parsePreviewPreset('auto'), { provided: true, valid: true, value: '' });
+    assert.deepStrictEqual(parsePreviewPreset('  QUEUE '), { provided: true, valid: true, value: 'queue' });
+    assert.strictEqual(parsePreviewPreset('invalid-preset-name').valid, false);
+
+    const route = findRoute('/visualizers/:id', 'put');
+    const handler = route.route.stack[route.route.stack.length - 1].handle;
+
+    const originalFindById = Visualizer.findById;
+    const originalAuditCreate = AuditLog.create;
+
+    const fakeDoc = {
+      _id: 'vis-999',
+      slug: 'priority-queue',
+      name: 'Priority Queue',
+      type: 'data-structure',
+      category: 'Heaps',
+      previewPreset: '',
+      status: 'available',
+      tags: [],
+      keyConcepts: [],
+      isDeleted: false,
+      save: async () => {},
+      toObject() {
+        return { ...this };
+      },
+    };
+
+    Visualizer.findById = async () => fakeDoc;
+    AuditLog.create = async () => ({});
+
+    try {
+      const badRes = mockRes();
+      await handler(
+        { params: { id: 'vis-999' }, currentUser: { _id: 'admin-1' }, headers: {}, body: { previewPreset: 'evil-xss' } },
+        badRes
+      );
+      assert.strictEqual(badRes.statusCode, 400);
+      assert.strictEqual(badRes.body.msg, 'Invalid preview preset');
+
+      const goodRes = mockRes();
+      await handler(
+        { params: { id: 'vis-999' }, currentUser: { _id: 'admin-1' }, headers: {}, body: { previewPreset: 'tree' } },
+        goodRes
+      );
+      assert.strictEqual(goodRes.statusCode, 200);
+      assert.strictEqual(goodRes.body.previewPreset, 'tree');
+
+      const clearRes = mockRes();
+      await handler(
+        { params: { id: 'vis-999' }, currentUser: { _id: 'admin-1' }, headers: {}, body: { previewPreset: 'auto' } },
+        clearRes
+      );
+      assert.strictEqual(clearRes.statusCode, 200);
+      assert.strictEqual(clearRes.body.previewPreset, '');
+    } finally {
+      Visualizer.findById = originalFindById;
       AuditLog.create = originalAuditCreate;
     }
   });

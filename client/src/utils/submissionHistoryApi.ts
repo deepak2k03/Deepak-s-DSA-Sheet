@@ -2,20 +2,53 @@ import { apiUrl } from '../config';
 import {
   RECENT_SUBMISSIONS_PAGE_SIZE,
   type PaginatedSubmissionsResponse,
+  type SubmissionQueryFilters,
 } from './submissionHistory';
+
+export interface FetchSubmissionsOptions {
+  signal?: AbortSignal;
+  filters?: SubmissionQueryFilters;
+}
 
 export const fetchUserSubmissionsPage = async (
   username: string,
   page: number = 1,
   limit: number = RECENT_SUBMISSIONS_PAGE_SIZE,
-  signal?: AbortSignal
+  signalOrOptions?: AbortSignal | FetchSubmissionsOptions
 ): Promise<PaginatedSubmissionsResponse> => {
   const safeUsername = username.trim();
   const safePage = Math.max(1, Math.floor(page));
   const safeLimit = Math.max(1, Math.floor(limit));
 
+  const isOptionsObj =
+    signalOrOptions && typeof signalOrOptions === 'object' && !('aborted' in signalOrOptions);
+  const signal = isOptionsObj
+    ? (signalOrOptions as FetchSubmissionsOptions).signal
+    : (signalOrOptions as AbortSignal | undefined);
+  const filters = isOptionsObj
+    ? (signalOrOptions as FetchSubmissionsOptions).filters
+    : undefined;
+
+  const params = new URLSearchParams({
+    page: String(safePage),
+    limit: String(safeLimit),
+  });
+
+  if (filters?.search?.trim()) params.set('search', filters.search.trim());
+  if (filters?.platform && filters.platform !== 'ALL') {
+    params.set('platform', filters.platform);
+  }
+  if (filters?.status && filters.status !== 'all') {
+    params.set('status', filters.status);
+  }
+  if (filters?.dateFrom) params.set('dateFrom', filters.dateFrom);
+  if (filters?.dateTo) params.set('dateTo', filters.dateTo);
+  if (filters?.sort && filters.sort !== 'newest') {
+    params.set('sort', filters.sort);
+  }
+
   const url = apiUrl(
-    `/api/auth/profile/${encodeURIComponent(safeUsername)}/submissions?page=${safePage}&limit=${safeLimit}`
+    `/api/auth/profile/${encodeURIComponent(safeUsername)}/submissions?${params.toString()}`
   );
 
   const res = await fetch(url, { signal });
@@ -41,6 +74,9 @@ export const fetchUserSubmissionsPage = async (
 
   return {
     user: payload.user,
+    availablePlatforms: Array.isArray(payload.availablePlatforms)
+      ? payload.availablePlatforms
+      : undefined,
     items: Array.isArray(payload.items) ? payload.items : [],
     total,
     page: typeof payload.page === 'number' ? payload.page : safePage,
