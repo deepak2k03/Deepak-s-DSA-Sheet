@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, BarChart3, BookOpen, Flame, Heart, Layers, Trophy } from 'lucide-react';
+import { ArrowRight, BookOpen, Flame, Heart, Layers } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { apiUrl } from '../config';
 import { defaultTopics } from '../data/topics';
@@ -7,6 +7,7 @@ import { fetchPublicTopics } from '../utils/topicApi';
 import AnimatedBackground from './AnimatedBackground';
 import DSAConquestAnimation from './DSAConquestAnimation';
 import Footer from './Footer';
+import { FeatureShowcase } from './home/FeatureShowcase/FeatureShowcase';
 
 const TargetIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5 text-emerald-400' }) => (
   <svg
@@ -207,37 +208,9 @@ const HomePage: React.FC = () => {
         </section>
 
         {/* FEATURES SECTION */}
-        <section className="page-wrap py-24 lg:py-32">
-          <div className="flex max-w-3xl flex-col gap-4 mx-auto text-center mb-16">
-            <h2 className="text-3xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-4xl">
-              Everything meaningful stays within reach.
-            </h2>
-            <p className="text-[var(--text-secondary)] text-lg">
-              No busy dashboards. Just a clear system for learning patterns and maintaining momentum.
-            </p>
-          </div>
-
-          <div className="grid gap-6 md:grid-cols-3">
-            {([
-              [BookOpen, 'Structured roadmap', 'Move through the concepts in an order that makes sense.'],
-              [BarChart3, 'Progress you can feel', 'See solved work, topic depth, and daily consistency at a glance.'],
-              [Trophy, 'Friendly competition', 'Find motivation on the leaderboard without losing focus.']
-            ] as const).map(([Icon, title, copy]) => {
-              const I = Icon as typeof BookOpen;
-              return (
-                <article key={String(title)} className="group flex flex-col rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-8 shadow-[var(--shadow-sm)] transition-colors hover:border-[var(--border-strong)]">
-                  <div className="mb-6 inline-flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--bg-surface-muted)] border border-[var(--border-default)] text-[var(--text-primary)] transition-colors group-hover:bg-[var(--text-primary)] group-hover:text-[var(--text-inverted)]">
-                    <I size={20} />
-                  </div>
-                  <h3 className="text-lg font-bold text-[var(--text-primary)]">{title}</h3>
-                  <p className="mt-3 text-sm leading-relaxed text-[var(--text-secondary)]">{copy}</p>
-                </article>
-              );
-            })}
-          </div>
-        </section>
+        <FeatureShowcase />
       </main>
-      <Footer />
+      <Footer className="mt-0" />
     </div>
   );
 };

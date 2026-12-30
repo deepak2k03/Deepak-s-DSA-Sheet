@@ -695,28 +695,36 @@ router.patch('/platform-profiles', auth, async (req, res) => {
 router.get('/leaderboard', async (req, res) => {
   try {
     let currentUsername = req.query.username || null;
+    let currentUserId = null;
     const authHeader = (req.header('authorization') || '').trim();
     const bearerToken = authHeader.toLowerCase().startsWith('bearer ')
       ? authHeader.slice(7).trim()
       : '';
     const token = req.header('x-auth-token') || bearerToken;
-    if (token && !currentUsername) {
+    if (token) {
       try {
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
         const uid = decoded && (decoded.userId || decoded.user?.id || decoded.id);
         if (uid) {
-          const u = await User.findById(uid).select('username');
-          if (u) currentUsername = u.username;
+          currentUserId = String(uid);
+          if (!currentUsername) {
+            const u = await User.findById(uid).select('username');
+            if (u) currentUsername = u.username;
+          }
         }
       } catch {}
     }
+
+    const includeNearby = req.query.nearby === '1' || req.query.nearby === 'true';
 
     const result = await queryLeaderboard({
       period: req.query.period,
       search: req.query.search,
       page: req.query.page,
       limit: req.query.limit,
+      currentUserId,
       currentUsername,
+      includeNearby,
     });
 
     if (req.query.format === 'legacy') {

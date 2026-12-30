@@ -278,6 +278,7 @@ function buildProcessedUsersFromVerifiedProgress(users, verifiedProgressDocs, no
     const { maxStreak, currentStreak } = calculateStreaks(streakHistory);
 
     return {
+      _userId: uid,
       username: user.username || 'Anonymous',
       ...sanitizePublicAvatarFields(user),
       totalSolved,
@@ -322,6 +323,64 @@ async function getProcessedUsers(cacheDurationSeconds = 30) {
   lastRawCacheTime = now;
 
   return { users: processed, lastUpdated: new Date(now).toISOString() };
+}
+
+function toPublicLeaderboardUser(entry) {
+  if (!entry || typeof entry !== 'object') return entry;
+  const { _userId, ...publicFields } = entry;
+  return publicFields;
+}
+
+function matchesLeaderboardTarget(entry, { currentUserId, currentUsername } = {}) {
+  if (!entry) return false;
+  if (currentUserId && entry._userId && String(entry._userId) === String(currentUserId)) {
+    return true;
+  }
+  if (
+    currentUsername &&
+    entry.username &&
+    String(entry.username).toLowerCase() === String(currentUsername).toLowerCase()
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Selects up to `windowSize` (default 3) consecutive leaderboard rows centered on the target user
+ * without mutating global ranks or inventing unranked placeholders.
+ */
+function selectNearbyLeaderboardEntries(
+  rankedUsers = [],
+  { currentUserId = null, currentUsername = null, windowSize = 3 } = {}
+) {
+  if (!Array.isArray(rankedUsers) || rankedUsers.length === 0) {
+    return { currentUser: null, nearbyUsers: [] };
+  }
+
+  const targetIdx = rankedUsers.findIndex((u) =>
+    matchesLeaderboardTarget(u, { currentUserId, currentUsername })
+  );
+
+  if (targetIdx < 0) {
+    return { currentUser: null, nearbyUsers: [] };
+  }
+
+  const count = Math.min(Math.max(Number(windowSize) || 3, 1), rankedUsers.length);
+  let start = Math.max(0, targetIdx - Math.floor(count / 2));
+  if (start + count > rankedUsers.length) {
+    start = Math.max(0, rankedUsers.length - count);
+  }
+
+  const slice = rankedUsers.slice(start, start + count).map((entry, offset) => ({
+    ...toPublicLeaderboardUser(entry),
+    isCurrentUser: start + offset === targetIdx,
+  }));
+
+  return {
+    currentUser: { ...toPublicLeaderboardUser(rankedUsers[targetIdx]), isCurrentUser: true },
+    nearbyUsers: slice,
+  };
 }
 
 /**
@@ -409,7 +468,7 @@ async function queryLeaderboard(options = {}) {
   }));
 
   // Podium is top 3 from the ranked list
-  const podium = settings.isPodiumEnabled ? rankedUsers.slice(0, 3) : [];
+  const podium = settings.isPodiumEnabled ? rankedUsers.slice(0, 3).map(toPublicLeaderboardUser) : [];
 
   // Search filter
   let displayUsers = rankedUsers;
@@ -417,14 +476,14 @@ async function queryLeaderboard(options = {}) {
     displayUsers = displayUsers.filter((u) => (u.username || '').toLowerCase().includes(search));
   }
 
-  // Find current user's entry if username provided
-  let currentUserEntry = null;
-  if (options.currentUsername) {
-    const target = options.currentUsername.toLowerCase();
-    currentUserEntry = rankedUsers.find(
-      (u) => (u.username || '').toLowerCase() === target
-    ) || null;
-  }
+  // Find current user's entry (and optional 3-row nearby window) by stable ID then username
+  const nearbySelection = selectNearbyLeaderboardEntries(rankedUsers, {
+    currentUserId: options.currentUserId,
+    currentUsername: options.currentUsername,
+    windowSize: 3,
+  });
+  const currentUserEntry = nearbySelection.currentUser;
+  const nearbyUsers = options.includeNearby ? nearbySelection.nearbyUsers : undefined;
 
   // Pagination
   const limit = Math.min(Math.max(Number.parseInt(options.limit, 10) || settings.rowsPerPage || 15, 5), 100);
@@ -432,9 +491,9 @@ async function queryLeaderboard(options = {}) {
   const total = displayUsers.length;
   const pages = Math.max(Math.ceil(total / limit), 1);
   const skip = (page - 1) * limit;
-  const paginatedUsers = displayUsers.slice(skip, skip + limit);
+  const paginatedUsers = displayUsers.slice(skip, skip + limit).map(toPublicLeaderboardUser);
 
-  return {
+  const response = {
     isEnabled: true,
     period,
     summary: {
@@ -473,6 +532,12 @@ async function queryLeaderboard(options = {}) {
       tieBreaker: settings.tieBreaker,
     },
   };
+
+  if (options.includeNearby) {
+    response.nearbyUsers = nearbyUsers;
+  }
+
+  return response;
 }
 
 module.exports = {
@@ -485,5 +550,6 @@ module.exports = {
   mergeSolvedActivityHistory,
   calculateLevel,
   buildProcessedUsersFromVerifiedProgress,
+  selectNearbyLeaderboardEntries,
   queryLeaderboard,
 };

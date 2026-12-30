@@ -1,6 +1,10 @@
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
-const { calculateStreaks, calculateLevel } = require('../utils/leaderboardService');
+const {
+  calculateStreaks,
+  calculateLevel,
+  selectNearbyLeaderboardEntries,
+} = require('../utils/leaderboardService');
 
 describe('leaderboardService utility', () => {
   describe('calculateLevel', () => {
@@ -57,6 +61,61 @@ describe('leaderboardService utility', () => {
       const { currentStreak, maxStreak } = calculateStreaks(history);
       assert.equal(currentStreak, 3);
       assert.equal(maxStreak, 3);
+    });
+  });
+
+  describe('selectNearbyLeaderboardEntries', () => {
+    const sampleRanked = [
+      { _userId: 'u1', username: 'alice', rank: 1, score: 40 },
+      { _userId: 'u2', username: 'bob', rank: 2, score: 30 },
+      { _userId: 'u3', username: 'charlie', rank: 3, score: 20 },
+      { _userId: 'u4', username: 'diana', rank: 4, score: 15 },
+      { _userId: 'u5', username: 'evan', rank: 5, score: 8 },
+    ];
+
+    test('selects rank 1, 2, 3 cleanly when user is first and strips internal _userId', () => {
+      const res = selectNearbyLeaderboardEntries(sampleRanked, { currentUserId: 'u1' });
+      assert.equal(res.currentUser.rank, 1);
+      assert.equal(res.currentUser._userId, undefined);
+      assert.deepEqual(
+        res.nearbyUsers.map((u) => [u.rank, u.username, u.isCurrentUser]),
+        [
+          [1, 'alice', true],
+          [2, 'bob', false],
+          [3, 'charlie', false],
+        ]
+      );
+      res.nearbyUsers.forEach((u) => assert.equal(u._userId, undefined));
+    });
+
+    test('selects preceding, current, and following user when ranked in the middle', () => {
+      const res = selectNearbyLeaderboardEntries(sampleRanked, { currentUserId: 'u3' });
+      assert.deepEqual(
+        res.nearbyUsers.map((u) => [u.rank, u.username, u.isCurrentUser]),
+        [
+          [2, 'bob', false],
+          [3, 'charlie', true],
+          [4, 'diana', false],
+        ]
+      );
+    });
+
+    test('selects preceding two learners when user is ranked last', () => {
+      const res = selectNearbyLeaderboardEntries(sampleRanked, { currentUserId: 'u5' });
+      assert.deepEqual(
+        res.nearbyUsers.map((u) => [u.rank, u.username, u.isCurrentUser]),
+        [
+          [3, 'charlie', false],
+          [4, 'diana', false],
+          [5, 'evan', true],
+        ]
+      );
+    });
+
+    test('returns null currentUser and empty nearbyUsers when user is unranked', () => {
+      const res = selectNearbyLeaderboardEntries(sampleRanked, { currentUserId: 'u999' });
+      assert.equal(res.currentUser, null);
+      assert.deepEqual(res.nearbyUsers, []);
     });
   });
 });

@@ -55,7 +55,7 @@ This reference specifies all REST endpoints exposed by the **DSA Sheet** Express
 | `GET` | `/api/auth/username-available` | Public | Check handle validity and availability (`?username=...`). |
 | `PATCH` | `/api/auth/username` | Auth | Update the authenticated user's handle (`{ username }`). |
 | `PATCH` | `/api/auth/platform-profiles` | Auth | Save or clear external coding handles (`{ platform, username }` or `{ platformProfiles }`). |
-| `GET` | `/api/auth/leaderboard` | Public | Return ranked learners (verified-only scores, combined manual+verified streaks), top-3 podium, summary metrics, and sanitized avatars. |
+| `GET` | `/api/auth/leaderboard` | Public | Return ranked learners (verified-only scores, combined manual+verified streaks), top-3 podium, summary metrics, optional `?nearby=1` 3-row surrounding `nearbyUsers` slice for the JWT user, and sanitized avatars. |
 | `GET` | `/api/auth/stats/:username` | API Key | Return difficulty-wise solved/total counts guarded by `x-api-key: <CAREERQUANT_API_KEY>` & strict CORS. |
 | `GET` | `/api/auth/profile/:username` | Public | Return sanitized public profile, unified manual+verified `solvedHistory` & streaks, and topic-wise solved breakdown for a learner. |
 | `GET` | `/api/auth/profile/:username/submissions` | Public | Return reverse-chronological submission history (`?page=1&limit=10`, max `50`) with optional read-only filters (`search`, `platform`, `status`, `dateFrom`, `dateTo`, `sort`), `availablePlatforms`, problem/topic metadata, verification provenance, and pagination. |

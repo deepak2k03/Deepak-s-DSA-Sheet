@@ -44,7 +44,9 @@ DSA Sheet/
 │   │   │   ├── ErrorBoundary.tsx             # React error boundary fallback
 │   │   │   ├── Footer.tsx                    # Site footer and social links
 │   │   │   ├── Header.tsx                    # Sticky responsive navigation and user menu
-│   │   │   ├── HomePage.tsx                  # Landing page hero, capability chips, live stats
+│   │   │   ├── home/
+│   │   │   │   └── FeatureShowcase/          # Interactive 3-card showcase (Roadmap, Activity heatmap, Nearby leaderboard)
+│   │   │   ├── HomePage.tsx                  # Landing page hero, capability chips, live stats & FeatureShowcase
 │   │   │   ├── profile/                      # 4-tab Profile workspace (header, tabs, drawers & tab modules)
 │   │   │   │   ├── coding-profiles/          # CodingProfilesTab, Connect/Verify/Selector/Policy/Disconnect modals & menu
 │   │   │   │   ├── overview/                 # OverviewTab, SheetProgressPanel, ActivityPanel/Heatmap/Drawer & RecentlySolved
@@ -100,6 +102,7 @@ DSA Sheet/
 │   │   │   ├── topics.tsx                    # Default curriculum topics, pillars, Lucide icon map
 │   │   │   └── visualizers.ts                # Static catalog fallback and category constants
 │   │   ├── hooks/
+│   │   │   ├── useFeaturePreviewData.ts      # Viewport-gated guest/auth state & preview fetcher for FeatureShowcase
 │   │   │   ├── usePreviewAnimation.ts        # Hover-intent timer, step sequencer & reset controller
 │   │   │   ├── useProfileTabs.ts             # URL query-synced (?tab=) navigation across the 4 profile tabs
 │   │   │   └── useReducedMotion.ts           # Tracks prefers-reduced-motion media query
@@ -141,7 +144,7 @@ DSA Sheet/
 │   │   ├── config.ts                         # Backend API base URL resolver
 │   │   ├── index.css                         # CSS custom properties, utility classes, keyframes
 │   │   └── main.tsx                          # React 18 root bootstrap
-│   ├── tests/                                # 12 client unit test suites (node --test)
+│   ├── tests/                                # 13 client unit test suites (node --test)
 │   ├── .env.example                          # Frontend env variable template
 │   ├── AGENTS.md                             # Client-specific development rules
 │   ├── package.json
@@ -222,6 +225,7 @@ DSA Sheet/
 | **Client** | `auth.ts` | `localStorage` JWT/user session helpers and `AUTH_STATE_EVENT` broadcaster |
 | **Client** | `avatar.ts` | Avatar URL priority resolution and deterministic fallback color palette |
 | **Client** | `codingProfilesApi.ts` | Client wrappers for `/api/coding-profiles` and `/api/problems/:id/verify` |
+| **Client** | `getNearbyLeaderboardEntries.ts`, `getRecentActivityCells.ts`, `getRoadmapPreviewTopics.ts`, `guestPreviewData.ts` | Pure showcase normalization helpers and isolated guest preview datasets for the Homepage Feature Showcase |
 | **Client** | `heatmap.ts` | Month-by-month 12-month calendar matrix & streak calculations |
 | **Client** | `imageCrop.ts` | Pre-upload file validation (`<= 5 MB`, magic bytes) and Canvas WebP compression |
 | **Client** | `platformProfiles.ts` | Metadata, handle normalization, and platform name resolution across 10+ sites |
