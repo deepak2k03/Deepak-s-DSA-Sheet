@@ -1,162 +1,145 @@
-import React, { useState } from 'react';
-import { Check, Copy, Heart, ShieldCheck, Layers, Server, BookOpen } from 'lucide-react';
-import AnimatedBackground from '../components/AnimatedBackground';
+import React, { useEffect, useState } from 'react';
+import { Heart } from 'lucide-react';
 import Footer from '../components/Footer';
+import { PaymentCard } from '../components/support/PaymentCard';
+import { SupportImpactCard } from '../components/support/SupportImpactCard';
+import { UserAvatar, type AvatarUserLike } from '../components/UserAvatar';
+import { apiUrl } from '../config';
+import { getStoredUser } from '../utils/auth';
+import {
+  findCreatorAvatarProfile,
+  SUPPORT_CREATOR_HANDLES,
+  SUPPORT_CREATOR_NAME,
+  SUPPORT_CREATOR_ROLE,
+  SUPPORT_INTRO_COPY,
+} from '../utils/supportConfig';
 
-const UPI_ID = '9569467784@slc';
+const DEFAULT_CREATOR_AVATAR: AvatarUserLike = {
+  username: SUPPORT_CREATOR_HANDLES[0],
+  displayName: SUPPORT_CREATOR_NAME,
+  avatarUrl: null,
+  profilePicture: null,
+};
 
 const SupportCreatorPage: React.FC = () => {
-  const [copied, setCopied] = useState(false);
-
-  const copyUpiId = async () => {
-    try {
-      await navigator.clipboard.writeText(UPI_ID);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch (error) {
-      console.error('Could not copy UPI ID', error);
+  const [creatorProfile, setCreatorProfile] = useState<AvatarUserLike>(() => {
+    const stored = getStoredUser();
+    const storedHandle = String(stored?.username || '').trim().toLowerCase();
+    if (stored && SUPPORT_CREATOR_HANDLES.includes(storedHandle)) {
+      return {
+        username: stored.username,
+        displayName: SUPPORT_CREATOR_NAME,
+        avatarUrl: stored.avatarUrl ?? null,
+        profilePicture: stored.profilePicture ?? null,
+      };
     }
-  };
+    return DEFAULT_CREATOR_AVATAR;
+  });
+
+  useEffect(() => {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+
+    fetch(apiUrl('/api/auth/leaderboard?search=deepak&limit=10'), {
+      method: 'GET',
+      signal: controller?.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => {
+        if (!payload || !Array.isArray(payload.users)) return;
+        const matched = findCreatorAvatarProfile(payload.users);
+        if (!matched) return;
+
+        setCreatorProfile({
+          username: matched.username || SUPPORT_CREATOR_HANDLES[0],
+          displayName: SUPPORT_CREATOR_NAME,
+          avatarUrl: matched.avatarUrl ?? null,
+          profilePicture: matched.profilePicture ?? null,
+        });
+      })
+      .catch(() => {
+        // Ignore network errors silently; UserAvatar preserves deterministic fallback
+      });
+
+    return () => {
+      controller?.abort();
+    };
+  }, []);
 
   return (
-    <div className="page-shell flex min-h-screen flex-col">
-      <AnimatedBackground />
-      
-      {/* Centered Main Area */}
-      <main className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 flex items-center justify-center">
-        
-        <section className="w-full overflow-hidden rounded-2xl border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-[var(--shadow-lg)] flex flex-col md:flex-row">
-          
-          {/* Left Panel - Story & Reassurance */}
-          <div className="flex-1 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/70 p-8 sm:p-10 md:p-12 md:border-b-0 md:border-r flex flex-col justify-between">
-            <div>
-              <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-rose-500/30 bg-rose-500/10 px-3 py-1 text-xs font-semibold text-rose-600 dark:text-rose-400">
-                <Heart size={14} className="fill-rose-500 text-rose-500" />
-                <span>Keep the project growing</span>
-              </div>
-              
-              <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[var(--text-primary)]">
-                Support the creator.
-              </h1>
-              
-              <p className="mt-4 text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
-                If this sheet has helped your coding preparation, a small contribution helps keep it maintained, improved, and 100% free for everyone.
-              </p>
+    <div className="support-page-shell flex min-h-[calc(100dvh-4.25rem)] flex-col">
+      <main className="flex-1 flex items-center justify-center px-4 sm:px-6 lg:px-8 py-3 sm:py-4 lg:py-2">
+        <section
+          aria-labelledby="support-heading"
+          className="relative w-full max-w-[1140px] rounded-[20px] border border-[var(--support-shell-border)] bg-[var(--support-shell-bg)] shadow-[var(--support-shell-shadow)]"
+        >
+          {/* Ambient bottom-left emerald wash clipped cleanly inside outer container */}
+          <div
+            aria-hidden="true"
+            className="support-ambient-glow pointer-events-none absolute inset-0 rounded-[20px]"
+          />
 
-              {/* Impact Highlights */}
-              <div className="mt-8 space-y-3.5">
-                <div className="flex items-start gap-3">
-                  <div className="h-7 w-7 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] flex items-center justify-center text-[var(--text-secondary)] shrink-0 mt-0.5">
-                    <Server size={14} />
-                  </div>
-                  <div className="text-xs">
-                    <p className="font-semibold text-[var(--text-primary)]">Infrastructure & Visualizers</p>
-                    <p className="text-[var(--text-muted)]">Keeps interactive animations and streak tracking running smoothly.</p>
-                  </div>
-                </div>
+          {/* Centered desktop hairline vertical divider (50% split) */}
+          <div
+            aria-hidden="true"
+            className="hidden lg:block pointer-events-none absolute left-1/2 top-5 bottom-5 w-px -translate-x-1/2 bg-[var(--support-divider)]"
+          />
 
-                <div className="flex items-start gap-3">
-                  <div className="h-7 w-7 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] flex items-center justify-center text-[var(--text-secondary)] shrink-0 mt-0.5">
-                    <BookOpen size={14} />
-                  </div>
-                  <div className="text-xs">
-                    <p className="font-semibold text-[var(--text-primary)]">Curriculum & Solutions</p>
-                    <p className="text-[var(--text-muted)]">Supports new problem approaches, test cases, and editorial notes.</p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-3">
-                  <div className="h-7 w-7 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] flex items-center justify-center text-[var(--text-secondary)] shrink-0 mt-0.5">
-                    <Layers size={14} />
-                  </div>
-                  <div className="text-xs">
-                    <p className="font-semibold text-[var(--text-primary)]">Open Access</p>
-                    <p className="text-[var(--text-muted)]">Every track and visualizer stays free without paywalls.</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-            
-            <div className="mt-8 flex items-center gap-2.5 border-t border-[var(--border-subtle)] pt-5 text-xs font-medium text-[var(--text-muted)]">
-              <ShieldCheck size={16} className="text-emerald-500 shrink-0" /> 
-              <span>Direct, zero-fee transfer via any UPI application</span>
-            </div>
-          </div>
-          
-          {/* Right Panel - QR Code & UPI Copy */}
-          <div className="p-8 sm:p-10 md:p-12 md:w-[380px] lg:w-[420px] flex flex-col justify-between bg-[var(--bg-surface)]">
-            <div>
-              <div className="flex items-center justify-between">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
-                  Scan to Contribute
-                </h2>
-                <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
-                  Instant UPI
+          <div className="relative z-10 grid grid-cols-1 lg:grid-cols-2 lg:gap-x-12 xl:gap-x-14 gap-y-6 lg:gap-y-0 px-5 py-5 sm:px-8 sm:py-6 lg:px-10 lg:py-5">
+            {/* Block 1: Creator Introduction (Mobile #1, Desktop Left Top) */}
+            <div className="order-1 lg:col-start-1 lg:row-start-1 support-fade-up">
+              <h1
+                id="support-heading"
+                className="flex flex-wrap items-center gap-2 sm:gap-2.5 text-[26px] sm:text-[31px] xl:text-[34px] font-extrabold tracking-[-0.03em] leading-[1.12] text-[var(--support-text-primary)]"
+              >
+                <span className="whitespace-nowrap">
+                  Support <span className="text-[var(--support-emerald)]">CareerQuant</span>
                 </span>
-              </div>
-              <p className="mt-1.5 text-xs text-[var(--text-secondary)]">
-                Scan with Google Pay, PhonePe, Paytm, Slice, or any UPI app.
-              </p>
-              
-              {/* QR Image Box */}
-              <div className="mt-5 flex justify-center rounded-2xl border border-[var(--border-strong)] bg-white p-4 shadow-sm">
-                <img 
-                  src="/assets/deepak-singh-upi-qr.jpeg" 
-                  alt="UPI QR code for Deepak Singh" 
-                  className="aspect-square w-full max-w-[210px] rounded-xl object-contain" 
+                <Heart
+                  aria-hidden="true"
+                  className="h-6 w-6 sm:h-7 sm:w-7 shrink-0 fill-[var(--support-emerald)] text-[var(--support-emerald)]"
                 />
-              </div>
-              
-              {/* UPI ID Box */}
-              <div className="mt-5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-muted)] p-3.5">
-                <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] mb-1.5">
-                  <span>UPI ID</span>
-                  <span>Tap to copy</span>
+              </h1>
+
+              <p className="mt-2.5 max-w-[445px] text-[13.5px] sm:text-[14.5px] leading-[1.55] text-[var(--support-text-secondary)]">
+                {SUPPORT_INTRO_COPY}
+              </p>
+
+              {/* Creator Profile Row */}
+              <div className="mt-5 sm:mt-6 lg:mt-7 xl:mt-9 flex items-center gap-3.5 sm:gap-4">
+                <div className="rounded-full p-[2.5px] border-2 border-[var(--support-emerald)] bg-[var(--support-shell-bg)] shrink-0">
+                  <UserAvatar
+                    user={creatorProfile}
+                    size={58}
+                    lazy={false}
+                    alt={`${SUPPORT_CREATOR_NAME} profile picture`}
+                    className="!border-0"
+                  />
                 </div>
-                <div className="flex items-center justify-between gap-3">
-                  <code className="font-mono text-xs sm:text-sm font-bold text-[var(--text-primary)] select-all">
-                    {UPI_ID}
-                  </code>
-                  <button 
-                    type="button" 
-                    onClick={copyUpiId} 
-                    className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all ${
-                      copied
-                        ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                        : 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    {copied ? (
-                      <>
-                        <Check size={13} className="text-emerald-500" />
-                        <span>Copied!</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy size={13} />
-                        <span>Copy</span>
-                      </>
-                    )}
-                  </button>
+                <div className="min-w-0">
+                  <p className="text-[17.5px] sm:text-[19px] lg:text-[20px] font-bold tracking-[-0.015em] text-[var(--support-text-primary)] truncate">
+                    {SUPPORT_CREATOR_NAME}
+                  </p>
+                  <p className="mt-0.5 text-[13.5px] sm:text-[14.5px] text-[var(--support-text-muted)] truncate">
+                    {SUPPORT_CREATOR_ROLE}
+                  </p>
                 </div>
               </div>
             </div>
-            
-            <div className="mt-6 pt-4 border-t border-[var(--border-subtle)] text-center">
-              <p className="text-xs font-semibold text-[var(--text-primary)]">
-                Account Holder: <span className="font-bold">Deepak Singh</span>
-              </p>
-              <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
-                Thank you for supporting independent education.
-              </p>
+
+            {/* Block 2: Payment Card (Mobile #2 for quick access, Desktop Right Full Height Centered) */}
+            <div className="order-2 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:self-center">
+              <PaymentCard />
+            </div>
+
+            {/* Block 3: Support Impact Card + Chibi Mascot (Mobile #3 with generous avatar clearance, Desktop Left Bottom) */}
+            <div className="order-3 lg:col-start-1 lg:row-start-2 pt-8 sm:pt-9 lg:pt-4 lg:self-end">
+              <SupportImpactCard />
             </div>
           </div>
-
         </section>
-        
       </main>
-      
-      <Footer />
+
+      <Footer className="mt-0 [&>div]:py-4" />
     </div>
   );
 };

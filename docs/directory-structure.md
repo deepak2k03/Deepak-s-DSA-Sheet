@@ -59,6 +59,7 @@ DSA Sheet/
 │   │   │   ├── ProfilePictureCropModal.tsx   # react-easy-crop 1:1 circular avatar cropper
 │   │   │   ├── RecentSubmissionsModal.tsx    # Portal modal displaying 10-per-page paginated submissions
 │   │   │   ├── RecentSubmissionsView.tsx     # Shared paginated submission list & controls
+│   │   │   ├── support/                      # Support Creator components (SupportImpactCard, SupportChibiAvatar, PaymentCard)
 │   │   │   ├── ThemeToggle.tsx               # Light/dark theme switcher
 │   │   │   ├── topic-detail/                 # Redesigned Topic Detail header, toolbar, table, status badges & drawer
 │   │   │   │   ├── CompletionLegend.tsx
@@ -144,7 +145,7 @@ DSA Sheet/
 │   │   ├── config.ts                         # Backend API base URL resolver
 │   │   ├── index.css                         # CSS custom properties, utility classes, keyframes
 │   │   └── main.tsx                          # React 18 root bootstrap
-│   ├── tests/                                # 13 client unit test suites (node --test)
+│   ├── tests/                                # 14 client unit test suites (node --test)
 │   ├── .env.example                          # Frontend env variable template
 │   ├── AGENTS.md                             # Client-specific development rules
 │   ├── package.json
@@ -236,6 +237,7 @@ DSA Sheet/
 | **Client** | `progressApi.ts` | Authenticated client wrapper for `GET /api/progress/resume` |
 | **Client** | `solvedProblemsUtils.ts` | Unique sheet progress math, verified vs manual totals, multi-filter & deterministic sort helpers |
 | **Client** | `submissionHistory.ts` / `submissionHistoryApi.ts` | Relative/exact timestamps, date range bounds, compact page tokens, and filtered submission API client |
+| **Client** | `supportConfig.ts` | Creator identity, static UPI ID/QR config, impact highlight metadata, and safe clipboard helper |
 | **Client** | `topics.ts` / `topicApi.ts` / `topicDetailUtils.ts` / `topicMeta.ts` | Canonical topic slug normalization, catalog fetch, detail stats/next-unsolved/7-mode filters, progress rounding & short descriptions |
 | **Client** | `username.ts` / `usernameApi.ts` | Handle validation (`3–24` chars) and live availability lookup |
 | **Client** | `verification.ts` | UI state resolution (`NOT_SOLVED`, `SELF_REPORTED`, `VERIFIED`, `PENDING`, `UNAVAILABLE`) |
