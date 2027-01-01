@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Code2,
   Shield,
   LayoutGrid,
   BookMarked,
@@ -16,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import ThemeToggle from './ThemeToggle';
+import { BrandLogo } from './BrandLogo';
 import { UserAvatar } from './UserAvatar';
 import { clsx } from 'clsx';
 import {
@@ -128,11 +128,11 @@ const Header: React.FC = () => {
       <div className="w-full px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 2xl:px-16">
         <div className="flex items-center justify-between h-[64px] sm:h-[68px]">
           {/* LEFT: Logo */}
-          <Link to="/" className="flex items-center gap-2.5 group">
-            <div className="flex h-8 w-8 items-center justify-center transition-transform duration-200 group-hover:scale-105">
-              <img src="/logo.png" alt="Logo" className="h-full w-full object-contain" />
+          <Link to="/" className="flex items-center gap-2.5 group shrink-0">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center transition-transform duration-200 group-hover:scale-105">
+              <BrandLogo alt="DSA Sheet logo" />
             </div>
-            <span className="font-bold text-lg tracking-tight text-[var(--text-primary)]">
+            <span className="font-bold text-lg tracking-tight text-[var(--text-primary)] whitespace-nowrap">
               DSA Sheet
             </span>
           </Link>

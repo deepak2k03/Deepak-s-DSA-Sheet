@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Mail, Lock, Loader2, ArrowRight, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import AnimatedBackground from '../components/AnimatedBackground';
+import { BrandLogo } from '../components/BrandLogo';
 import { apiUrl } from '../config';
 import { setAuthSession } from '../utils/auth';
 import { useTheme } from '../contexts/ThemeContext';
@@ -62,8 +63,8 @@ const LoginPage: React.FC = () => {
       <AnimatedBackground />
       <div className="z-10 w-full max-w-md">
         <Link to="/" className="mb-4 flex items-center justify-center gap-2 text-lg font-bold text-[var(--text-primary)] transition-colors hover:text-[var(--text-secondary)]">
-          <div className="flex h-8 w-8 items-center justify-center">
-            <img src="/logo.png" alt="Logo" className="h-full w-full object-contain" />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center">
+            <BrandLogo alt="DSA Sheet logo" />
           </div>
           DSA Sheet
         </Link>

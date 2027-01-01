@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import ThemeToggle from '../components/ThemeToggle';
+import { BrandLogo } from '../components/BrandLogo';
 import { UserAvatar } from '../components/UserAvatar';
 import { apiUrl } from '../config';
 import {
@@ -1532,7 +1533,7 @@ const AdminPage: React.FC = () => {
           className="flex items-center gap-2.5 group"
         >
           <div className="flex h-7 w-7 shrink-0 items-center justify-center">
-            <img src="/logo.png" alt="DSA Sheet" className="h-full w-full object-contain" />
+            <BrandLogo alt="DSA Sheet" />
           </div>
           <span className="text-[15px] font-bold tracking-tight text-[var(--text-primary)]">
             DSA Sheet

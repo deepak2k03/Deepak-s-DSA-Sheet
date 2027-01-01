@@ -34,9 +34,12 @@ DSA Sheet/
 │   ├── public/                               # Static assets & fallback HTML visualizers
 │   │   └── visualizers/                      # Local interactive HTML algorithm bundles
 │   ├── src/
+│   │   ├── assets/
+│   │   │   └── logo.png                      # Vite-bundled brand logo (hashed into /assets/)
 │   │   ├── components/                       # Shared UI components
 │   │   │   ├── AdminRoute.tsx                # Role-gated /admin route wrapper
 │   │   │   ├── AnimatedBackground.tsx        # Subtle dot-matrix theme background
+│   │   │   ├── BrandLogo.tsx                 # Resilient bundled/public/SVG brand logo mark
 │   │   │   ├── CodeBlock.tsx                 # Syntax-highlighted multi-language viewer
 │   │   │   ├── CodingProfilesCard.tsx        # Linked handles + bio ownership verification UI
 │   │   │   ├── CustomSelect.tsx              # Searchable themed dropdown control

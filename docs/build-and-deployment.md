@@ -133,7 +133,7 @@ npm --prefix client run build
 
 | Target | Root Directory | Build / Start Command | Key Platform Notes |
 | :--- | :--- | :--- | :--- |
-| **Frontend (Vercel)** | `client` | Build: `npm run build` (`vite build`) → Output: `dist` | [`client/vercel.json`](../client/vercel.json) rewrites all routes (`/(.*)`) to `/index.html` for React Router SPA navigation. |
+| **Frontend (Vercel)** | `client` | Build: `npm run build` (`vite build`) → Output: `dist` | [`client/vercel.json`](../client/vercel.json) rewrites SPA routes (`/((?!assets/|visualizers/|logo\\.png).*)`) to `/index.html` while keeping static assets direct. |
 | **Backend (Render)** | `server` | Start: `node index.js` (`npm start`) | Set `NODE_ENV=production`, populate all required env vars, ensure `CLIENT_URL` & `CORS_ALLOWED_ORIGINS` match exact origins. |
 
 > [!TIP]
